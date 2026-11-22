@@ -3,3 +3,4 @@ __pycache__/
 .idea/
 *_plt*/
 *_chk*/
+runs/**/*_diag.out
