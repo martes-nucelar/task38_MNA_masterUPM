@@ -87,3 +87,10 @@ Observación: r_init = 0.01 es menor que una celda de la malla base (0.031) y oc
 - Causa (según Claude Code, VERIFICAR en el código de Castro: fichero ... líneas ...): Castro deposita la densidad de energía E/(4/3·π·r_init³) solo en las subceldas (dx/nsub) cuyo centro cae dentro de r_init, así que el volumen que recibe energía no es exactamente el de la esfera.
 - Consecuencia: comparamos con la exacta usando E real (error del esquema) y E = 1 (error total).
 - Causa (VERIFICADO en Castro 26.10, Exec/hydro_tests/Sedov/problem_initialize_state_data.H, línea 74): `if (dist <= r_init*r_init) pert = true;` → una subcelda (dx/nsub) recibe la energía solo si su centro está dentro de r_init (todo o nada). La energía por volumen es E/(4/3·π·r_init³) (problem_initialize.H, líneas 115 y 122), así que la energía total depositada es E·(r_dep/r_init)³. Comprobado a mano para dx = 1/32 … 1/512.
+
+## Parte 1D
+- Castro conserva la energía total a precisión de máquina (|ΔE| < 10⁻¹⁵).
+- La energía inicial depositada depende de la resolución (0,82–1,05) por el criterio “todo o nada” de la línea 74. Hay que comparar con la solución exacta de la E real.
+- Con E real, los errores L1 convergen con orden ≈ 1 (velocidad), ≈ 0,8 (presión) y ≈ 0,5 (densidad) en mallas finas. El 85 % del error de densidad está en el choque.
+- El choque numérico se adelanta ≈ 1,5 celdas finas. El error de R converge con orden 1 (3,7 % → 0,87 %) y el exponente tiende a 0,4 (0,378 → 0,395).
+- El AMR (n = 32 + L niveles) da el mismo error que la malla uniforme con la misma celda fina, pero en 1D no ahorra tiempo.
