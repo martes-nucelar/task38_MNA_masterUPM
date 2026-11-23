@@ -76,3 +76,10 @@ Observación: r_init = 0.01 es menor que una celda de la malla base (0.031) y oc
 ## Valores esperados (para validar)
 - Radio del choque: R(t) = ξ0·(E·t²/ρ0)^(1/5), con ξ0 ≈ 1.03 para γ = 1.4 en esférica (PENDIENTE: confirmar con ExactPack). En t = 0.01: R ≈ 0.16.
 - Salto de densidad en un choque fuerte: ρ/ρ0 = (γ+1)/(γ-1) = 6. El código dará algo menos porque el pico se suaviza en la malla.
+
+## Observación: energía inicial depositada (pendiente de estudiar)
+- En runs/prueba_1d_sph/grid_diag.out, la energía total en t = 0 es 1.0477 en vez de E = 1 (+4.8 %).
+- Hipótesis: r_init = 0.01 es menor que una celda y el reparto de la energía en las celdas no da exactamente E.
+- Si es así, R esperado = 1.0328·(1.0477·t²)^(1/5) ≈ 0.1652 en t = 0.01, más cerca del 0.166 de Castro.
+- Comprobar: ¿cambia la energía inicial con n_cell y max_level?
+- 
