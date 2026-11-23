@@ -23,7 +23,35 @@ def test_construir_comando():
 
 
 def test_comando_por_defecto_usa_el_ejecutable_1d():
-    assert ec.construir_comando(32, 0)[0].endswith("Castro1d.gnu.ex")
+    comando = ec.construir_comando(32, 0)
+    assert comando[0].endswith("Castro1d.gnu.ex")
+    # En 1D no se añaden opciones numéricas: así coincide con los casos ya ejecutados
+    assert not any(c.startswith("castro.") for c in comando)
+
+
+def test_nombre_caso_2d():
+    assert ec.nombre_caso(64, 0, dimension=2) == "2d_rz_n64_L0"
+    assert ec.nombre_caso(16, 3, dimension=2) == "2d_rz_n16_L3"
+
+
+def test_construir_comando_2d():
+    comando = ec.construir_comando(128, 2, dimension=2)
+    assert comando[0].endswith("Castro2d.gnu.ex")
+    assert comando[1] == "inputs.2d.sph_in_cylcoords"
+    # n_cell en las dos direcciones, en un solo argumento
+    for parametro in ("amr.n_cell=128 128", "amr.max_level=2", "max_step=1000000",
+                      "amr.plot_per=0.001", "amr.plot_int=-1",
+                      # mismas opciones numéricas que usó el 1D
+                      "castro.riemann_solver=0", "castro.use_flattening=1", "castro.ppm_type=1"):
+        assert parametro in comando
+
+
+def test_lista_casos_2d():
+    casos = ec.lista_casos(dimension=2)
+    assert len(casos) == 8
+    assert len(set(casos)) == 8
+    assert (256, 0) in casos
+    assert (16, 3) in casos
 
 
 def test_lista_casos():

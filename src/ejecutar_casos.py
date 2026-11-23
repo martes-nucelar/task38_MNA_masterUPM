@@ -1,17 +1,29 @@
-"""Lanza las simulaciones 1D esféricas de Sedov con Castro.
+"""Lanza las simulaciones de Sedov con Castro, en 1D esférico o en 2D cilíndrico (RZ).
 
 Uso:
-    python src/ejecutar_casos.py                 # ejecuta los casos que falten y hace el resumen
-    python src/ejecutar_casos.py --solo-resumen  # solo comprueba los casos y escribe el CSV
+    python src/ejecutar_casos.py                     # 1D: ejecuta los casos que falten
+    python src/ejecutar_casos.py --dimension 2       # 2D RZ
+    python src/ejecutar_casos.py --solo-resumen      # solo comprueba los casos y escribe el CSV
 
-Casos:
+Casos 1D (inputs.1d.sph, dominio [0, 1]):
     Serie A (malla uniforme): n_cell = 32, 64, 128, 256, 512, 1024 con max_level = 0.
     Serie B (AMR):            n_cell = 32 con max_level = 0, 1, 2, 3.
-    El caso (32, 0) está en las dos series y se ejecuta una sola vez.
+Casos 2D RZ (inputs.2d.sph_in_cylcoords, dominio [0, 0.5]², solo z >= 0):
+    Serie A (malla uniforme): n_cell = 16, 32, 64, 128, 256 por dirección, max_level = 0.
+    Serie B (AMR):            n_cell = 16 con max_level = 0, 1, 2, 3.
+    (n_cell = 16 en 2D da dx = 1/32, igual que n_cell = 32 en 1D.)
+El caso (n_base, 0) está en las dos series y se ejecuta una sola vez.
 
-Cada caso se ejecuta en runs/1d_sph_n<n_cell>_L<max_level>/, con una copia de
-inputs.1d.sph. Los cambios de parámetros se pasan por línea de comandos, así
-que Castro y su inputs original no se modifican.
+Cada caso se ejecuta en runs/<prefijo>_n<n_cell>_L<max_level>/, con una copia
+del inputs. Los cambios de parámetros se pasan por línea de comandos, así que
+Castro y su inputs original no se modifican.
+
+Opciones numéricas: el inputs 2D trae castro.riemann_solver = 1, mientras que el
+1D usó el valor por defecto 0. Para comparar 1D y 2D en igualdad de condiciones,
+en 2D pasamos castro.riemann_solver=0, castro.use_flattening=1 y
+castro.ppm_type=1, que son exactamente los valores que usó el 1D (comprobado en
+el job_info de sus plotfiles). En 1D no se añaden: son sus valores por defecto,
+y así el comando coincide con el de los casos 1D ya ejecutados.
 """
 
 import argparse
@@ -27,11 +39,38 @@ import yt
 
 # Rutas
 CASTRO_SEDOV = Path.home() / "software" / "Castro" / "Exec" / "hydro_tests" / "Sedov"
-EJECUTABLE = CASTRO_SEDOV / "Castro1d.gnu.ex"
-INPUTS = "inputs.1d.sph"
 RAIZ_PROYECTO = Path(__file__).resolve().parent.parent
 CARPETA_RUNS = RAIZ_PROYECTO / "runs"
-RESUMEN_CSV = RAIZ_PROYECTO / "results" / "casos_1d.csv"
+
+# Configuración de cada dimensión
+CONFIGURACION = {
+    1: {
+        "ejecutable": CASTRO_SEDOV / "Castro1d.gnu.ex",
+        "inputs": "inputs.1d.sph",
+        "prefijo": "1d_sph",
+        "serie_a": (32, 64, 128, 256, 512, 1024),
+        "n_base_amr": 32,
+        "opciones_extra": [],
+        "csv": RAIZ_PROYECTO / "results" / "casos_1d.csv",
+    },
+    2: {
+        "ejecutable": CASTRO_SEDOV / "Castro2d.gnu.ex",
+        "inputs": "inputs.2d.sph_in_cylcoords",
+        "prefijo": "2d_rz",
+        "serie_a": (16, 32, 64, 128, 256),
+        "n_base_amr": 16,
+        # Mismas opciones numéricas que usó el 1D (ver el comentario del principio)
+        "opciones_extra": ["castro.riemann_solver=0", "castro.use_flattening=1",
+                           "castro.ppm_type=1"],
+        "csv": RAIZ_PROYECTO / "results" / "casos_2d.csv",
+    },
+}
+NIVELES_AMR = (0, 1, 2, 3)
+
+# Nombres 1D que usan otros scripts
+EJECUTABLE = CONFIGURACION[1]["ejecutable"]
+INPUTS = CONFIGURACION[1]["inputs"]
+RESUMEN_CSV = CONFIGURACION[1]["csv"]
 
 # Parámetros comunes a todos los casos
 T_FINAL = 0.01           # stop_time del inputs
@@ -49,38 +88,45 @@ PATRON_PLOTFILE = re.compile(r"_plt(\d+)$")
 
 # ---------- Funciones puras (no ejecutan nada; se pueden testear) ----------
 
-def nombre_caso(n_cell, max_level):
-    """Nombre de la carpeta del caso, p. ej. 1d_sph_n64_L0."""
-    return f"1d_sph_n{n_cell}_L{max_level}"
+def nombre_caso(n_cell, max_level, dimension=1):
+    """Nombre de la carpeta del caso, p. ej. 1d_sph_n64_L0 o 2d_rz_n64_L0."""
+    return f"{CONFIGURACION[dimension]['prefijo']}_n{n_cell}_L{max_level}"
 
 
-def lista_casos():
+def lista_casos(dimension=1):
     """Lista de casos (n_cell, max_level) sin repetidos, en orden."""
-    serie_a = [(n, 0) for n in (32, 64, 128, 256, 512, 1024)]
-    serie_b = [(32, nivel) for nivel in (0, 1, 2, 3)]
+    configuracion = CONFIGURACION[dimension]
+    serie_a = [(n, 0) for n in configuracion["serie_a"]]
+    serie_b = [(configuracion["n_base_amr"], nivel) for nivel in NIVELES_AMR]
     casos = []
     for caso in serie_a + serie_b:
-        if caso not in casos:  # (32, 0) está en las dos series
+        if caso not in casos:  # (n_base, 0) está en las dos series
             casos.append(caso)
     return casos
 
 
-def construir_comando(n_cell, max_level, ejecutable=EJECUTABLE):
+def construir_comando(n_cell, max_level, dimension=1, ejecutable=None):
     """Comando para lanzar Castro, como lista de argumentos para subprocess.
 
     Castro (AMReX) lee primero el fichero inputs y después los argumentos
     `clave=valor`, que sustituyen a los del fichero.
+    En 2D, amr.n_cell lleva un valor por dirección ("64 64") en un solo argumento.
     amr.plot_int=-1 desactiva los plotfiles cada N pasos que trae el inputs,
     para que solo se escriban los de amr.plot_per (cada 0.001 de tiempo).
     """
+    configuracion = CONFIGURACION[dimension]
+    if ejecutable is None:
+        ejecutable = configuracion["ejecutable"]
+    celdas = " ".join([str(n_cell)] * dimension)
     return [
         str(ejecutable),
-        INPUTS,
-        f"amr.n_cell={n_cell}",
+        configuracion["inputs"],
+        f"amr.n_cell={celdas}",
         f"amr.max_level={max_level}",
         f"max_step={MAX_STEP}",
         f"amr.plot_per={PLOT_PER}",
         "amr.plot_int=-1",
+        *configuracion["opciones_extra"],
     ]
 
 
@@ -124,13 +170,14 @@ def caso_terminado(carpeta):
     return plotfile is not None and llego_al_final(tiempo_de_plotfile(plotfile))
 
 
-def ejecutar_caso(n_cell, max_level):
+def ejecutar_caso(n_cell, max_level, dimension=1):
     """Prepara la carpeta del caso y ejecuta Castro en ella."""
-    carpeta = CARPETA_RUNS / nombre_caso(n_cell, max_level)
+    inputs = CONFIGURACION[dimension]["inputs"]
+    carpeta = CARPETA_RUNS / nombre_caso(n_cell, max_level, dimension)
     carpeta.mkdir(parents=True, exist_ok=True)
-    shutil.copy(CASTRO_SEDOV / INPUTS, carpeta / INPUTS)
+    shutil.copy(CASTRO_SEDOV / inputs, carpeta / inputs)
 
-    comando = construir_comando(n_cell, max_level)
+    comando = construir_comando(n_cell, max_level, dimension)
     (carpeta / FICHERO_COMANDO).write_text(
         f"# Ejecutado en: {carpeta}\n{shlex.join(comando)}\n")
 
@@ -149,13 +196,13 @@ def ejecutar_caso(n_cell, max_level):
         print(f"  Terminado en {duracion:.1f} s")
 
 
-def resumen_caso(n_cell, max_level):
+def resumen_caso(n_cell, max_level, dimension=1):
     """Datos de un caso para el CSV (vacíos si no hay plotfiles o tiempo)."""
-    carpeta = CARPETA_RUNS / nombre_caso(n_cell, max_level)
+    carpeta = CARPETA_RUNS / nombre_caso(n_cell, max_level, dimension)
     plotfile = ultimo_plotfile(carpeta)
     fichero_tiempo = carpeta / FICHERO_TIEMPO
     return {
-        "caso": nombre_caso(n_cell, max_level),
+        "caso": nombre_caso(n_cell, max_level, dimension),
         "n_cell": n_cell,
         "max_level": max_level,
         "pasos": paso_de_plotfile(plotfile) if plotfile else "",
@@ -174,25 +221,29 @@ def escribir_csv(filas, ruta=RESUMEN_CSV):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Lanza los casos 1D esféricos de Sedov.")
+    parser = argparse.ArgumentParser(description="Lanza los casos de Sedov con Castro.")
+    parser.add_argument("--dimension", type=int, choices=(1, 2), default=1,
+                        help="1 = esférico 1D, 2 = cilíndrico RZ (por defecto 1)")
     parser.add_argument("--solo-resumen", action="store_true",
                         help="no ejecuta Castro; solo comprueba los casos y escribe el CSV")
     args = parser.parse_args()
+    dimension = args.dimension
+    resumen_csv = CONFIGURACION[dimension]["csv"]
 
-    casos = lista_casos()
+    casos = lista_casos(dimension)
 
     if not args.solo_resumen:
         for n_cell, max_level in casos:
-            nombre = nombre_caso(n_cell, max_level)
+            nombre = nombre_caso(n_cell, max_level, dimension)
             if caso_terminado(CARPETA_RUNS / nombre):
                 print(f"{nombre}: ya tiene el plotfile final, se salta.")
                 continue
-            print(f"{nombre}: ejecutando Castro...")
-            ejecutar_caso(n_cell, max_level)
+            print(f"{nombre}: ejecutando Castro...", flush=True)
+            ejecutar_caso(n_cell, max_level, dimension)
 
     # Comprobación final de todos los casos
     print("\nComprobación del tiempo final:")
-    filas = [resumen_caso(n_cell, max_level) for n_cell, max_level in casos]
+    filas = [resumen_caso(n_cell, max_level, dimension) for n_cell, max_level in casos]
     incompletos = []
     for fila in filas:
         if llego_al_final(fila["t_final"] if fila["t_final"] != "" else None):
@@ -202,8 +253,8 @@ def main():
             print(f"  AVISO: el caso {fila['caso']} NO llegó a t = {T_FINAL} "
                   f"(t final = {fila['t_final'] if fila['t_final'] != '' else 'sin plotfiles'})")
 
-    escribir_csv(filas)
-    print(f"\nResumen guardado en: {RESUMEN_CSV}")
+    escribir_csv(filas, resumen_csv)
+    print(f"\nResumen guardado en: {resumen_csv}")
     if incompletos:
         print(f"ATENCIÓN: {len(incompletos)} caso(s) sin terminar: {', '.join(incompletos)}")
 
