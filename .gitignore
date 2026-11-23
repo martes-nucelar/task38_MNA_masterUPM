@@ -4,3 +4,4 @@ __pycache__/
 *_plt*/
 *_chk*/
 runs/**/*_diag.out
+runs/**/castro.log
