@@ -92,15 +92,19 @@ def paso_de_plotfile(ruta):
     return int(coincidencia.group(1)) if coincidencia else None
 
 
-def ultimo_plotfile(carpeta):
-    """El plotfile con mayor número de paso de la carpeta (None si no hay)."""
+def lista_plotfiles(carpeta):
+    """Todos los plotfiles de la carpeta, ordenados por número de paso (lista vacía si no hay)."""
     carpeta = Path(carpeta)
     if not carpeta.is_dir():
-        return None
+        return []
     plotfiles = [p for p in carpeta.iterdir() if p.is_dir() and paso_de_plotfile(p) is not None]
-    if not plotfiles:
-        return None
-    return max(plotfiles, key=paso_de_plotfile)
+    return sorted(plotfiles, key=paso_de_plotfile)
+
+
+def ultimo_plotfile(carpeta):
+    """El plotfile con mayor número de paso de la carpeta (None si no hay)."""
+    plotfiles = lista_plotfiles(carpeta)
+    return plotfiles[-1] if plotfiles else None
 
 
 def tiempo_de_plotfile(ruta):

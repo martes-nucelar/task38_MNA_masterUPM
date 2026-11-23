@@ -43,6 +43,14 @@ def test_ultimo_plotfile_elige_el_mayor_paso(tmp_path):
     assert ec.paso_de_plotfile(tmp_path / "sedov_1d_sph_plt00130") == 130
 
 
+def test_lista_plotfiles_ordenada_sin_checkpoints(tmp_path):
+    for nombre in ("sedov_1d_sph_plt00130", "sedov_1d_sph_plt00000",
+                   "sedov_1d_sph_plt00058", "sedov_1d_sph_chk00058"):
+        (tmp_path / nombre).mkdir()
+    nombres = [p.name for p in ec.lista_plotfiles(tmp_path)]
+    assert nombres == ["sedov_1d_sph_plt00000", "sedov_1d_sph_plt00058", "sedov_1d_sph_plt00130"]
+
+
 def test_ultimo_plotfile_sin_plotfiles(tmp_path):
     assert ec.ultimo_plotfile(tmp_path) is None
     assert ec.ultimo_plotfile(tmp_path / "no_existe") is None

@@ -33,6 +33,18 @@ def test_l1_relativo():
     assert cv.l1_relativo(2 * q, q, dr) == pytest.approx(1.0)
 
 
+def test_fraccion_l1_cerca_del_choque():
+    # 10 celdas de anchura 0.1; error 1 en todas y 3 extra en la celda del choque (r = 0.55)
+    radio = np.arange(10) * 0.1 + 0.05
+    anchura = np.full(10, 0.1)
+    exacta = np.zeros(10)
+    castro = np.ones(10)
+    castro[5] = 4.0
+    # Banda |r - 0.55| < 0.055: solo la celda 5. Aporta 0.4 de un total de 1.3
+    fraccion = cv.fraccion_l1_cerca_del_choque(radio, castro, exacta, anchura, 0.55)
+    assert fraccion == pytest.approx(0.4 / 1.3)
+
+
 def test_leer_parametro_inputs(tmp_path):
     inputs = tmp_path / "inputs"
     inputs.write_text("# comentario\nproblem.p_ambient = 1.e-5   # presión\n"

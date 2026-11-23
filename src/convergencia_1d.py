@@ -94,6 +94,13 @@ def l1_relativo(q_castro, q_exacta, anchura):
     return error_l1(q_castro, q_exacta, anchura) / np.sum(np.abs(q_exacta) * anchura)
 
 
+def fraccion_l1_cerca_del_choque(radio, q_castro, q_exacta, anchura, r_choque, banda=0.1):
+    """Fracción del L1 que viene de las celdas con |r - r_choque| < banda * r_choque."""
+    contribucion = np.abs(q_castro - q_exacta) * anchura  # aporte de cada celda al L1
+    cerca = np.abs(radio - r_choque) < banda * r_choque
+    return contribucion[cerca].sum() / contribucion.sum()
+
+
 # ---------- Lectura de ficheros ----------
 
 def leer_casos(ruta=RESUMEN_CSV):
@@ -183,8 +190,13 @@ def analizar_caso(caso):
         r_exacto = float(radio_choque(t, energia, DENSIDAD_AMBIENTE, GAMMA, GEOMETRIA))
         resultado[f"R_exacto_{nombre}"] = r_exacto
         resultado[f"error_R_{nombre}"] = abs(r_castro - r_exacto)
+        if nombre == "Ereal":
+            resultado["fraccion_L1_densidad_cerca_choque"] = fraccion_l1_cerca_del_choque(
+                perfiles["radio"], perfiles["densidad"], exacta["densidad"],
+                perfiles["anchura"], r_exacto)
+            resultado["_densidad_exacta_Ereal"] = exacta["densidad"]
 
-    # Se guardan para la figura de perfiles (no van al CSV)
+    # Se guardan para las figuras (no van al CSV)
     resultado["_perfiles"] = perfiles
     return resultado
 
@@ -222,17 +234,20 @@ def figura_convergencia(resultados, ruta):
     for serie, marcador, etiqueta in ((serie_a, "o", "A: malla uniforme"),
                                       (serie_b, "s", "B: AMR, n_cell = 32")):
         dx = [r["dx_min"] for r in serie]
-        eje.loglog(dx, [r["L1_densidad_E1"] for r in serie], marcador, color="lightgray",
-                   markersize=6)
+        eje.loglog(dx, [r["L1_densidad_E1"] for r in serie], marcador, color="darkgray",
+                   markersize=6, label=f"{etiqueta[:1]} con exacta de E = 1")
         eje.loglog(dx, [r["L1_densidad_Ereal"] for r in serie], marcador + "-",
                    markersize=6, label=f"{etiqueta} (exacta con E real)")
-    eje.plot([], [], "o", color="lightgray", label="mismos casos, exacta con E = 1")
 
-    # Recta de pendiente 1 que pasa por el punto más grueso de la serie A
-    # (serie_a está ordenada de fino a grueso: el más grueso es el último)
-    dx_ref = np.array([serie_a[0]["dx_min"], serie_a[-1]["dx_min"]])
-    l1_ref = serie_a[-1]["L1_densidad_Ereal"] * dx_ref / dx_ref[-1]
-    eje.loglog(dx_ref, l1_ref, "k--", linewidth=1, label="pendiente 1")
+    # Rectas de referencia por el punto MÁS FINO de la serie A (régimen asintótico).
+    # serie_a está ordenada de fino a grueso: el más fino es el primero.
+    dx_fino = serie_a[0]["dx_min"]
+    l1_fino = serie_a[0]["L1_densidad_Ereal"]
+    dx_ref = np.array([dx_fino, serie_a[-1]["dx_min"]])
+    eje.loglog(dx_ref, l1_fino * (dx_ref / dx_fino) ** 1.0, "k--", linewidth=1,
+               label="pendiente 1")
+    eje.loglog(dx_ref, l1_fino * (dx_ref / dx_fino) ** 0.5, "k:", linewidth=1,
+               label="pendiente 0.5")
 
     eje.set_xlabel(r"$\Delta x_{\min}$")
     eje.set_ylabel(r"$L_1(\rho)$")
@@ -299,6 +314,31 @@ def figura_perfiles(resultados, ruta, n_cells=(32, 128, 1024)):
     plt.close(fig)
 
 
+def figura_error_local(resultados, ruta, casos=("1d_sph_n256_L0", "1d_sph_n1024_L0")):
+    """(d) Error local |rho_castro - rho_exacta| frente a r (exacta promediada, E real)."""
+    fig, eje = plt.subplots(figsize=(7, 4.5))
+    for nombre in casos:
+        r = next(res for res in resultados if res["caso"] == nombre)
+        perfiles = r["_perfiles"]
+        error_local = np.abs(perfiles["densidad"] - r["_densidad_exacta_Ereal"])
+        eje.semilogy(perfiles["radio"], error_local, ".-", markersize=3, linewidth=0.7,
+                     label=f"{nombre.replace('1d_sph_', '')} "
+                           f"({100 * r['fraccion_L1_densidad_cerca_choque']:.0f} % del L1 "
+                           f"a menos de 0.1 R del choque)")
+    r_choque = next(res for res in resultados if res["caso"] == casos[-1])["R_exacto_Ereal"]
+    eje.axvline(r_choque, color="gray", linestyle="--", linewidth=0.8, label="choque exacto")
+    eje.axvspan(0.9 * r_choque, 1.1 * r_choque, color="gray", alpha=0.1)
+    eje.set_xlim(0, 0.4)
+    eje.set_xlabel(r"$r$")
+    eje.set_ylabel(r"$|\rho_{\rm Castro} - \rho_{\rm exacta}|$")
+    eje.set_title("Error local de la densidad, t = 0.01 (exacta promediada, E real)")
+    eje.grid(which="both", alpha=0.3)
+    eje.legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(ruta, dpi=150)
+    plt.close(fig)
+
+
 # ---------- Programa principal ----------
 
 def main():
@@ -326,6 +366,11 @@ def main():
     figura_convergencia(resultados, CARPETA_RESULTADOS / "convergencia_l1_densidad.png")
     figura_coste(resultados, CARPETA_RESULTADOS / "coste_l1_densidad.png")
     figura_perfiles(resultados, CARPETA_RESULTADOS / "perfiles_densidad_choque.png")
+    figura_error_local(resultados, CARPETA_RESULTADOS / "error_local_densidad.png")
+
+    print("\nFracción del L1 de densidad en |r - R| < 0.1 R (exacta con E real):")
+    for r in resultados:
+        print(f"  {r['caso']:16s} {100 * r['fraccion_L1_densidad_cerca_choque']:5.1f} %")
     print(f"\nCSV y figuras guardados en {CARPETA_RESULTADOS}")
 
 
