@@ -82,4 +82,8 @@ Observación: r_init = 0.01 es menor que una celda de la malla base (0.031) y oc
 - Hipótesis: r_init = 0.01 es menor que una celda y el reparto de la energía en las celdas no da exactamente E.
 - Si es así, R esperado = 1.0328·(1.0477·t²)^(1/5) ≈ 0.1652 en t = 0.01, más cerca del 0.166 de Castro.
 - Comprobar: ¿cambia la energía inicial con n_cell y max_level?
-- 
+
+- RESULTADO (23 nov): la energía inicial depende de la resolución: 0.824 (dr = 1/32, 1/64), 1.048 (1/128, 1/256), 0.988 (1/512, 1/1024).
+- Causa (según Claude Code, VERIFICAR en el código de Castro: fichero ... líneas ...): Castro deposita la densidad de energía E/(4/3·π·r_init³) solo en las subceldas (dx/nsub) cuyo centro cae dentro de r_init, así que el volumen que recibe energía no es exactamente el de la esfera.
+- Consecuencia: comparamos con la exacta usando E real (error del esquema) y E = 1 (error total).
+- Causa (VERIFICADO en Castro 26.10, Exec/hydro_tests/Sedov/problem_initialize_state_data.H, línea 74): `if (dist <= r_init*r_init) pert = true;` → una subcelda (dx/nsub) recibe la energía solo si su centro está dentro de r_init (todo o nada). La energía por volumen es E/(4/3·π·r_init³) (problem_initialize.H, líneas 115 y 122), así que la energía total depositada es E·(r_dep/r_init)³. Comprobado a mano para dx = 1/32 … 1/512.
