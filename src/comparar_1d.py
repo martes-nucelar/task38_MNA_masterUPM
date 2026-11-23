@@ -74,16 +74,17 @@ def promedio_en_celdas(funcion, radio, anchura, n_puntos=20, peso_volumen=True):
     return media_en_celdas(valores, puntos, peso_volumen)
 
 
-def exacta_promediada(radio, anchura, t, n_puntos=20, npts=20001):
+def exacta_promediada(radio, anchura, t, n_puntos=20, npts=20001, energia=ENERGIA):
     """Solución exacta promediada en cada celda: densidad, presión y velocidad.
 
     Llamamos a ExactPack una sola vez con todos los puntos de todas las celdas
     (es mucho más rápido que celda a celda). npts es la malla interna de
     ExactPack entre 0 y el radio máximo: con 3001 puntos en [0, 1] habría solo
     unos 12 por celda fina, así que usamos más.
+    `energia` es la energía de la explosión (por defecto E = 1).
     """
     puntos = puntos_en_celdas(radio, anchura, n_puntos)
-    sol = solucion_exacta(puntos.ravel(), t, ENERGIA, DENSIDAD_AMBIENTE, GAMMA,
+    sol = solucion_exacta(puntos.ravel(), t, energia, DENSIDAD_AMBIENTE, GAMMA,
                           GEOMETRIA, npts=npts)
     return {var: media_en_celdas(sol[var].reshape(puntos.shape), puntos)
             for var in VARIABLES}
