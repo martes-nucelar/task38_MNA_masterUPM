@@ -1,0 +1,2 @@
+# Ejecutado en: /home/marta/PycharmProjects/task38_MNA_masterUPM/runs/2d_rz_n16_L2
+/home/marta/software/Castro/Exec/hydro_tests/Sedov/Castro2d.gnu.ex inputs.2d.sph_in_cylcoords 'amr.n_cell=16 16' amr.max_level=2 max_step=1000000 amr.plot_per=0.001 amr.plot_int=-1 castro.riemann_solver=0 castro.use_flattening=1 castro.ppm_type=1
