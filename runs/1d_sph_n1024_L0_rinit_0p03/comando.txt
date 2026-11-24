@@ -1,0 +1,2 @@
+# Ejecutado en: /home/marta/PycharmProjects/task38_MNA_masterUPM/runs/1d_sph_n1024_L0_rinit_0p03
+/home/marta/software/Castro/Exec/hydro_tests/Sedov/Castro1d.gnu.ex inputs.1d.sph amr.n_cell=1024 amr.max_level=0 max_step=1000000 amr.plot_per=0.001 amr.plot_int=-1 problem.r_init=0.03
