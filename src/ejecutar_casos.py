@@ -88,9 +88,20 @@ PATRON_PLOTFILE = re.compile(r"_plt(\d+)$")
 
 # ---------- Funciones puras (no ejecutan nada; se pueden testear) ----------
 
-def nombre_caso(n_cell, max_level, dimension=1):
-    """Nombre de la carpeta del caso, p. ej. 1d_sph_n64_L0 o 2d_rz_n64_L0."""
-    return f"{CONFIGURACION[dimension]['prefijo']}_n{n_cell}_L{max_level}"
+def nombre_caso(n_cell, max_level, dimension=1, sufijo=""):
+    """Nombre de la carpeta del caso, p. ej. 1d_sph_n64_L0, 2d_rz_n64_L0 o 2d_rz_n64_L0_riemann1."""
+    nombre = f"{CONFIGURACION[dimension]['prefijo']}_n{n_cell}_L{max_level}"
+    return f"{nombre}_{sufijo}" if sufijo else nombre
+
+
+def combinar_opciones(opciones, cambios):
+    """Sustituye en `opciones` ("clave=valor") las claves que aparecen en `cambios`.
+
+    Así cada parámetro sale una sola vez en el comando (si saliera dos veces,
+    no quedaría claro cuál usa Castro).
+    """
+    claves_cambiadas = {cambio.split("=", 1)[0] for cambio in cambios}
+    return [o for o in opciones if o.split("=", 1)[0] not in claves_cambiadas] + list(cambios)
 
 
 def lista_casos(dimension=1):
@@ -105,7 +116,7 @@ def lista_casos(dimension=1):
     return casos
 
 
-def construir_comando(n_cell, max_level, dimension=1, ejecutable=None):
+def construir_comando(n_cell, max_level, dimension=1, ejecutable=None, cambios=()):
     """Comando para lanzar Castro, como lista de argumentos para subprocess.
 
     Castro (AMReX) lee primero el fichero inputs y después los argumentos
@@ -113,6 +124,7 @@ def construir_comando(n_cell, max_level, dimension=1, ejecutable=None):
     En 2D, amr.n_cell lleva un valor por dirección ("64 64") en un solo argumento.
     amr.plot_int=-1 desactiva los plotfiles cada N pasos que trae el inputs,
     para que solo se escriban los de amr.plot_per (cada 0.001 de tiempo).
+    `cambios` sustituye opciones numéricas, p. ej. ["castro.riemann_solver=1"].
     """
     configuracion = CONFIGURACION[dimension]
     if ejecutable is None:
@@ -126,7 +138,7 @@ def construir_comando(n_cell, max_level, dimension=1, ejecutable=None):
         f"max_step={MAX_STEP}",
         f"amr.plot_per={PLOT_PER}",
         "amr.plot_int=-1",
-        *configuracion["opciones_extra"],
+        *combinar_opciones(configuracion["opciones_extra"], cambios),
     ]
 
 
@@ -170,14 +182,14 @@ def caso_terminado(carpeta):
     return plotfile is not None and llego_al_final(tiempo_de_plotfile(plotfile))
 
 
-def ejecutar_caso(n_cell, max_level, dimension=1):
+def ejecutar_caso(n_cell, max_level, dimension=1, sufijo="", cambios=()):
     """Prepara la carpeta del caso y ejecuta Castro en ella."""
     inputs = CONFIGURACION[dimension]["inputs"]
-    carpeta = CARPETA_RUNS / nombre_caso(n_cell, max_level, dimension)
+    carpeta = CARPETA_RUNS / nombre_caso(n_cell, max_level, dimension, sufijo)
     carpeta.mkdir(parents=True, exist_ok=True)
     shutil.copy(CASTRO_SEDOV / inputs, carpeta / inputs)
 
-    comando = construir_comando(n_cell, max_level, dimension)
+    comando = construir_comando(n_cell, max_level, dimension, cambios=cambios)
     (carpeta / FICHERO_COMANDO).write_text(
         f"# Ejecutado en: {carpeta}\n{shlex.join(comando)}\n")
 

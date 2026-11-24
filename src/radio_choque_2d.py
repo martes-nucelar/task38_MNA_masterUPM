@@ -31,7 +31,7 @@ import yt
 
 from comparar_1d import GAMMA
 from convergencia_1d import energias_grid_diag, leer_parametro_inputs
-from convergencia_2d import energia_explosion_2d
+from convergencia_2d import energia_explosion_2d, exacta_promediada_rz
 from ejecutar_casos import CARPETA_RUNS, CONFIGURACION, lista_plotfiles
 from plot_perfil_1d import tiempo_simulacion
 from promedio_radial import celdas_rz
@@ -60,14 +60,34 @@ def corte(celdas, direccion):
     return indices[np.argsort(celdas["s"][indices])]
 
 
-def radios_por_direccion(celdas, densidad_ambiente):
-    """Radio del choque en cada dirección (distancia al centro s)."""
+def radios_por_direccion(celdas, densidad_ambiente, densidad=None):
+    """Radio del choque en cada dirección (distancia al centro s).
+
+    Por defecto usa la densidad de Castro; con `densidad` se puede pasar otra
+    (p. ej. la exacta promediada en las mismas celdas).
+    """
+    if densidad is None:
+        densidad = celdas["densidad"]
     radios = {}
     for direccion in DIRECCIONES:
         indices = corte(celdas, direccion)
-        radios[direccion] = radio_choque_umbral(celdas["s"][indices],
-                                                celdas["densidad"][indices], densidad_ambiente)
+        radios[direccion] = radio_choque_umbral(celdas["s"][indices], densidad[indices],
+                                                densidad_ambiente)
     return radios
+
+
+def densidad_exacta_en_cortes(celdas, t, energia):
+    """Exacta promediada en las celdas de los tres cortes (NaN en el resto).
+
+    Solo calculamos las celdas de los cortes: es lo único que necesita el
+    localizador y es mucho más rápido que toda la malla.
+    """
+    en_cortes = np.unique(np.concatenate([corte(celdas, d) for d in DIRECCIONES]))
+    sub = {clave: valores[en_cortes] for clave, valores in celdas.items()}
+    exacta = exacta_promediada_rz(sub, t, energia, r_max=np.inf)
+    densidad = np.full(len(celdas["s"]), np.nan)
+    densidad[en_cortes] = exacta["densidad"]
+    return densidad
 
 
 def analizar_caso(nombre):
@@ -90,16 +110,31 @@ def analizar_caso(nombre):
             continue  # en t = 0 aún no hay choque
         celdas = celdas_rz(ds)
         radios = radios_por_direccion(celdas, densidad_ambiente)
+        # El mismo localizador sobre la exacta promediada en las mismas celdas:
+        # su desviación respecto a R_exacto es el sesgo del propio localizador
+        # en esa dirección (depende de cómo caen las celdas respecto al choque).
+        radios_loc_exacta = radios_por_direccion(
+            celdas, densidad_ambiente, densidad_exacta_en_cortes(celdas, t, energia))
         r_exacto = float(radio_choque(t, energia, densidad_ambiente, GAMMA, GEOMETRIA))
         fila = {"caso": nombre, "energia": energia, "dx_min": celdas["dr"].min(), "t": t,
                 "R_exacto": r_exacto}
         for direccion in DIRECCIONES:
             fila[f"R_{direccion}"] = radios[direccion]
             fila[f"error_rel_{direccion}"] = (radios[direccion] - r_exacto) / r_exacto
+            fila[f"R_loc_exacta_{direccion}"] = radios_loc_exacta[direccion]
+            fila[f"sesgo_rel_{direccion}"] = (radios_loc_exacta[direccion] - r_exacto) / r_exacto
+            # Error de Castro descontando el sesgo del localizador (misma dirección, mismas celdas)
+            fila[f"error_neto_rel_{direccion}"] = (
+                (radios[direccion] - radios_loc_exacta[direccion]) / r_exacto)
         # Anisotropía: diferencia entre direcciones, relativa al radio exacto
         fila["anisotropia_eje_ecuador"] = (radios["eje"] - radios["ecuador"]) / r_exacto
         fila["anisotropia_diagonal_ecuador"] = (radios["diagonal"] - radios["ecuador"]) / r_exacto
         fila["anisotropia_en_celdas"] = (radios["eje"] - radios["ecuador"]) / celdas["dr"].min()
+        # Las mismas anisotropías, ya sin el sesgo del localizador
+        fila["anisotropia_neta_eje_ecuador"] = (fila["error_neto_rel_eje"]
+                                                - fila["error_neto_rel_ecuador"])
+        fila["anisotropia_neta_diagonal_ecuador"] = (fila["error_neto_rel_diagonal"]
+                                                     - fila["error_neto_rel_ecuador"])
         filas.append(fila)
     return filas
 
@@ -124,6 +159,27 @@ def figuras(filas_por_caso, carpeta):
     fig.suptitle("Radio del choque por direcciones (2D RZ, exacta con E real)")
     fig.tight_layout()
     fig.savefig(carpeta / "radio_choque_2d_direcciones.png", dpi=150)
+    plt.close(fig)
+
+    # Error neto (sin el sesgo del localizador) y sesgo del localizador, un panel por caso
+    fig, ejes = plt.subplots(1, len(filas_por_caso), figsize=(4.5 * len(filas_por_caso), 4),
+                             sharey=True)
+    for eje, (nombre, filas) in zip(ejes, filas_por_caso.items()):
+        t = [f["t"] for f in filas]
+        for direccion in DIRECCIONES:
+            eje.plot(t, [f[f"error_neto_rel_{direccion}"] for f in filas], "o-", markersize=3,
+                     color=colores[direccion], label=f"{direccion}: Castro − localizador(exacta)")
+            eje.plot(t, [f[f"sesgo_rel_{direccion}"] for f in filas], ":", linewidth=1,
+                     color=colores[direccion], label=f"{direccion}: sesgo del localizador")
+        eje.axhline(0, color="black", linewidth=0.8)
+        eje.set_title(f"{nombre.replace('2d_rz_', '')} (dx = {filas[0]['dx_min']:.2g})")
+        eje.set_xlabel(r"$t$")
+        eje.grid(alpha=0.3)
+    ejes[0].set_ylabel(r"$\Delta R / R_{\rm exacto}$")
+    ejes[0].legend(fontsize=6)
+    fig.suptitle("Radio del choque por direcciones, descontando el sesgo del localizador")
+    fig.tight_layout()
+    fig.savefig(carpeta / "radio_choque_2d_direcciones_neto.png", dpi=150)
     plt.close(fig)
 
     # Anisotropía frente a t
@@ -161,6 +217,13 @@ def main():
         print(f"  {'':14s} anisotropía eje − ecuador = {f['anisotropia_eje_ecuador']:+.2%} "
               f"({f['anisotropia_en_celdas']:+.2f} celdas finas), "
               f"diagonal − ecuador = {f['anisotropia_diagonal_ecuador']:+.2%}")
+        print(f"  {'':14s} sesgo del localizador:      " + "  ".join(
+            f"{d}: {f[f'sesgo_rel_{d}']:+.2%}" for d in DIRECCIONES))
+        print(f"  {'':14s} error neto de Castro:       " + "  ".join(
+            f"{d}: {f[f'error_neto_rel_{d}']:+.2%}" for d in DIRECCIONES))
+        print(f"  {'':14s} anisotropía neta: eje − ecuador = "
+              f"{f['anisotropia_neta_eje_ecuador']:+.2%}, diagonal − ecuador = "
+              f"{f['anisotropia_neta_diagonal_ecuador']:+.2%}")
 
     figuras(filas_por_caso, CARPETA_RESULTADOS)
     print(f"\nCSV y figuras guardados en {CARPETA_RESULTADOS}")

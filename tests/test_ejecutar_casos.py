@@ -46,6 +46,14 @@ def test_construir_comando_2d():
         assert parametro in comando
 
 
+def test_comando_2d_con_otro_resolvedor_de_riemann():
+    comando = ec.construir_comando(64, 0, dimension=2, cambios=["castro.riemann_solver=1"])
+    riemann = [c for c in comando if c.startswith("castro.riemann_solver=")]
+    assert riemann == ["castro.riemann_solver=1"]  # sustituye al 0, no se repite
+    assert "castro.use_flattening=1" in comando
+    assert ec.nombre_caso(64, 0, dimension=2, sufijo="riemann1") == "2d_rz_n64_L0_riemann1"
+
+
 def test_lista_casos_2d():
     casos = ec.lista_casos(dimension=2)
     assert len(casos) == 8
