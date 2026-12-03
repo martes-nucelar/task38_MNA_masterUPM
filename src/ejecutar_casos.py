@@ -6,6 +6,9 @@ Uso:
     python src/ejecutar_casos.py --dimension 3       # 3D cartesiano (OpenMP, 6 hilos)
     python src/ejecutar_casos.py --solo-resumen      # solo comprueba los casos y escribe el CSV
 
+Castro se busca en $CASTRO_HOME (por defecto ~/software/Castro), por ejemplo:
+    CASTRO_HOME=/otra/ruta/Castro python src/ejecutar_casos.py
+
 Casos 3D (inputs.3d.sph con dominio reducido [0.25, 0.75]³, explosión en el centro):
     Serie A (malla uniforme): n_cell = 16, 32, 64, 128 por dirección (dx = 1/32 … 1/256).
     Serie B (AMR):            n_cell = 16 con max_level = 0, 1, 2, 3.
@@ -45,7 +48,21 @@ from pathlib import Path
 import yt
 
 # Rutas
-CASTRO_SEDOV = Path.home() / "software" / "Castro" / "Exec" / "hydro_tests" / "Sedov"
+CASTRO_HOME_POR_DEFECTO = Path.home() / "software" / "Castro"
+
+
+def carpeta_sedov(entorno=None):
+    """Carpeta del problema Sedov de Castro.
+
+    La raíz de Castro se toma de la variable de entorno CASTRO_HOME
+    (por defecto ~/software/Castro), y el problema está en Exec/hydro_tests/Sedov.
+    """
+    entorno = os.environ if entorno is None else entorno
+    raiz = Path(entorno.get("CASTRO_HOME") or CASTRO_HOME_POR_DEFECTO).expanduser()
+    return raiz / "Exec" / "hydro_tests" / "Sedov"
+
+
+CASTRO_SEDOV = carpeta_sedov()
 RAIZ_PROYECTO = Path(__file__).resolve().parent.parent
 CARPETA_RUNS = RAIZ_PROYECTO / "runs"
 

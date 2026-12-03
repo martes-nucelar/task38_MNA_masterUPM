@@ -115,3 +115,13 @@ def test_lista_plotfiles_ordenada_sin_checkpoints(tmp_path):
 def test_ultimo_plotfile_sin_plotfiles(tmp_path):
     assert ec.ultimo_plotfile(tmp_path) is None
     assert ec.ultimo_plotfile(tmp_path / "no_existe") is None
+
+
+def test_carpeta_sedov_por_defecto_y_con_castro_home():
+    sedov = Path("Exec") / "hydro_tests" / "Sedov"
+    # Sin la variable (o vacía): ~/software/Castro
+    assert ec.carpeta_sedov({}) == Path.home() / "software" / "Castro" / sedov
+    assert ec.carpeta_sedov({"CASTRO_HOME": ""}) == Path.home() / "software" / "Castro" / sedov
+    # Con la variable: esa raíz (también con ~)
+    assert ec.carpeta_sedov({"CASTRO_HOME": "/opt/Castro"}) == Path("/opt/Castro") / sedov
+    assert ec.carpeta_sedov({"CASTRO_HOME": "~/otro"}) == Path.home() / "otro" / sedov

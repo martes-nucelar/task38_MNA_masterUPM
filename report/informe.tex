@@ -1,0 +1,543 @@
+% ============================================================================
+% Informe Tarea 38 - Sedov-Taylor en Castro
+% BORRADOR v3 (3 dic 2026): todas las secciones redactadas. Falta revisión final.
+% Revisar cada frase, reescribir con tus palabras y comprobar cada número
+% contra results/*.csv antes de entregar.
+% Las figuras se leen de ../results/ (compilar desde report/).
+% ============================================================================
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-nodecimaldot,es-tabla]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+
+\graphicspath{{../results/}{results/}}
+
+\title{Validación del código Castro con la onda de choque de Sedov--Taylor\\
+\large Métodos Numéricos Avanzados --- Tarea 38}
+\author{Marta Esteban Sánchez de Pazos}
+\date{Diciembre de 2026}
+
+\begin{document}
+\maketitle
+
+% ----------------------------------------------------------------------------
+\section{Objetivo}
+% ----------------------------------------------------------------------------
+Comprobamos si el código de hidrodinámica compresible Castro reproduce la
+solución exacta de Sedov--Taylor para una explosión puntual en un gas en
+reposo. Medimos cuatro cosas: (1)~los perfiles de densidad, presión y
+velocidad frente a la solución exacta; (2)~el radio del choque $R(t)$;
+(3)~la conservación de la energía total, y (4)~cómo disminuye el error al
+refinar la malla, con malla uniforme y con refinamiento adaptativo (AMR).
+El estudio se hace en tres geometrías: 1D esférica, 2D cilíndrica y 3D
+cartesiana.
+
+Todo el código de análisis está en Python, en el repositorio del trabajo.
+La orden \texttt{python run\_all.py} regenera todas las figuras.
+% TODO: añadir el enlace al repositorio.
+
+% ----------------------------------------------------------------------------
+\section{El problema de Sedov--Taylor}
+% ----------------------------------------------------------------------------
+En el instante $t=0$ se libera una energía $E$ en un punto de un gas ideal
+de densidad $\rho_0$, presión despreciable y coeficiente adiabático
+$\gamma$. Se forma una onda de choque esférica que se expande. Como el
+problema no tiene ninguna longitud característica, la solución es
+\emph{autosemejante}: los perfiles conservan su forma y solo se estiran con
+el tiempo. El radio del choque es
+\begin{equation}
+  R(t) = \xi_0 \left(\frac{E\,t^2}{\rho_0}\right)^{1/5},
+  \label{eq:radio}
+\end{equation}
+donde $\xi_0$ depende de $\gamma$ y de la geometría. Para $\gamma=1{,}4$ en
+esférica, $\xi_0 = 1{,}0328$.
+
+Justo detrás del choque se cumplen los saltos de un choque fuerte
+(Rankine--Hugoniot). Con $D = \mathrm{d}R/\mathrm{d}t = \tfrac{2}{5}R/t$,
+la velocidad del choque, los valores justo detrás son
+\begin{equation}
+  \rho_2 = \frac{\gamma+1}{\gamma-1}\,\rho_0 = 6\rho_0, \qquad
+  u_2 = \frac{2D}{\gamma+1}, \qquad
+  p_2 = \frac{2\rho_0 D^2}{\gamma+1}.
+  \label{eq:rh}
+\end{equation}
+Detrás del choque el gas forma una cáscara densa y el centro queda casi
+vacío y a presión casi constante.
+
+Usamos unidades adimensionales: $E = 1$, $\rho_0 = 1$, $\gamma = 1{,}4$ y un
+dominio de radio~1. Con estos valores, en $t = 0{,}01$ el choque está en
+$R = 0{,}164$.
+
+% ----------------------------------------------------------------------------
+\section{Castro y configuración de las simulaciones}
+% ----------------------------------------------------------------------------
+Castro~\cite{almgren2010} resuelve las ecuaciones de Euler con volúmenes
+finitos: cada celda guarda el \emph{promedio} de las magnitudes conservadas
+dentro de su volumen. Usamos la versión~26.10 (AMReX y Microphysics 26.10),
+compilada sin MPI, y el problema \texttt{Exec/hydro\_tests/Sedov} sin
+modificar el código. Las opciones numéricas son las del fichero de entrada:
+reconstrucción PPM (\texttt{castro.ppm\_type = 1}), número de Courant~0,5,
+simetría en $r=0$ y salida libre en $r=1$.
+
+\paragraph{Depósito de la energía inicial.}
+Castro reparte $E$ en una esfera pequeña de radio
+$r_\mathrm{init} = 0{,}01$, más pequeña que una celda de la malla base.
+Divide cada celda en $n_\mathrm{sub} = 10$ subceldas y da a cada subcelda
+la energía por unidad de volumen $E/(\tfrac43\pi r_\mathrm{init}^3)$
+\emph{solo si su centro está dentro de} $r_\mathrm{init}$ (línea~74 de
+\texttt{problem\_initialize\_state\_data.H}). La esfera que recibe energía
+tiene entonces un radio $r_\mathrm{dep}$ múltiplo de $\Delta r/n_\mathrm{sub}$,
+y la energía depositada es
+\begin{equation}
+  E_\mathrm{real} = E\left(\frac{r_\mathrm{dep}}{r_\mathrm{init}}\right)^3,
+\end{equation}
+que \emph{depende de la resolución}. El cuadro~\ref{tab:energia} compara
+esta predicción, calculada a mano, con la energía medida por Castro en
+$t=0$. Coinciden en todos los casos. Por eso comparamos cada simulación con
+la solución exacta de \emph{su} energía real. Así el error medido es solo
+el del método numérico.
+
+\begin{table}[htbp]
+\centering
+\caption{Energía depositada por Castro según la celda más fina.}
+\label{tab:energia}
+\begin{tabular}{cccc}
+\toprule
+$\Delta r$ & subceldas dentro & $r_\mathrm{dep}$ & $E_\mathrm{real}$ (a mano $=$ Castro) \\
+\midrule
+1/32, 1/64   & 3, 6   & 0,009375 & 0,824 \\
+1/128, 1/256 & 13, 26 & 0,010156 & 1,048 \\
+1/512, 1/1024 & 51, 102 & 0,009961 & 0,988 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Casos simulados.}
+Serie~A, malla uniforme: en 1D, $n = 32, 64, \dots, 1024$ celdas; en 2D,
+$n = 16, \dots, 256$ celdas por dirección. En ambos casos sin AMR y con la
+misma celda más fina que la serie equivalente de la otra dimensión.
+Serie~B, AMR: malla base con $\Delta r = 1/32$ y de 0 a 3 niveles de
+refinamiento (factor~2 por nivel). Todos los casos llegan a $t = 0{,}01$ y
+guardan un \textit{plotfile} cada $0{,}001$. El script
+\texttt{src/ejecutar\_casos.py} lanza todos los casos y guarda en cada
+carpeta el comando exacto.
+
+\paragraph{Mismas opciones numéricas en todas las geometrías.}
+El fichero de entrada 2D trae \texttt{castro.riemann\_solver = 1}
+(Colella--Glaz). El de 1D no fija este parámetro, así que usa el valor por
+defecto, 0 (Colella--Glaz--Ferguson). Para comparar geometrías con el mismo
+método, en todos los casos pasamos \texttt{riemann\_solver=0},
+\texttt{use\_flattening=1} y \texttt{ppm\_type=1}. Una prueba en 2D con
+$n=64$ muestra que el solver~1 da un error $L_1$ un 4--6\% mayor, tarda
+un 35\% más y cambia el radio del choque menos de un 1\%.
+
+% ----------------------------------------------------------------------------
+\section{Herramientas de análisis y su verificación}
+% ----------------------------------------------------------------------------
+Antes de usar cada herramienta la comprobamos con un caso de resultado
+conocido. Hay 74~tests automáticos (\texttt{pytest}).
+% TODO: actualizar el número de tests al final.
+
+\begin{itemize}
+\item \textbf{Solución exacta.} Usamos ExactPack~1.7.11~\cite{kamm2007}. La
+  verificamos con física independiente: la ley $R\propto t^{2/5}$, los
+  saltos~\eqref{eq:rh} con error relativo $<10^{-3}$, el gas en reposo
+  delante del choque y la energía total integrada, que vale
+  $1{,}0000016$.
+\item \textbf{Lectura de Castro.} Usamos solo las celdas reales de cada
+  nivel AMR (\texttt{yt}, \texttt{all\_data}), sin interpolar. Un test
+  comprueba que sus anchuras suman exactamente la longitud del dominio.
+\item \textbf{Comparación justa.} Como Castro guarda promedios de volumen,
+  la solución exacta también se promedia en cada celda, con peso $r^2$ en
+  esférica:
+  $\bar q_i = \int q\,r^2\,\mathrm{d}r \big/ \int r^2\,\mathrm{d}r$.
+\item \textbf{Error.}
+  $L_1 = \sum_i |q_i - \bar q_i^{\,\mathrm{ex}}|\,\Delta r_i$. El orden
+  observado entre dos mallas es
+  $p = \log(L_1^{(\Delta r)}/L_1^{(\Delta r/2)})/\log 2$.
+\item \textbf{Radio del choque.} Es el radio más exterior donde la densidad
+  cruza el valor $(\rho_0+\rho_\mathrm{max})/2$, interpolando entre las
+  celdas vecinas. En un escalón sintético de posición conocida el error es
+  menor que $0{,}01$~celdas. Para descontar su sesgo, aplicamos también el
+  localizador a la solución exacta promediada en las mismas celdas.
+\item \textbf{Promedio radial (2D).} Agrupa las celdas por su distancia al
+  centro, $s=\sqrt{r^2+z^2}$, en intervalos de anchura igual a la celda más
+  fina, y promedia con peso igual al volumen de cada celda
+  ($2\pi r\,\Delta r\,\Delta z$). La dispersión dentro de cada intervalo
+  mide cuánto se aleja la solución de la simetría esférica. Lo comprobamos
+  con campos analíticos: reproduce $f(s)$, da dispersión exactamente cero
+  para un campo constante y detecta un campo que depende del ángulo.
+\item \textbf{Error comparable entre dimensiones.} Usamos un $L_1$
+  relativo, ponderado por volumen, dentro de la esfera que contiene el
+  choque:
+  \begin{equation}
+    L_1^\mathrm{rel}(q) = \frac{\sum_{s_i\le 1{,}25R} |q_i-\bar q_i^{\,\mathrm{ex}}|\,V_i}
+                               {\sum_{s_i\le 1{,}25R} |\bar q_i^{\,\mathrm{ex}}|\,V_i}.
+  \end{equation}
+  No depende de si se simula la esfera entera, media esfera o un octante,
+  porque ese factor aparece igual arriba y abajo.
+\end{itemize}
+
+% ----------------------------------------------------------------------------
+\section{Resultados en 1D esférica}
+% ----------------------------------------------------------------------------
+\subsection{Perfiles y conservación de la energía}
+La figura~\ref{fig:perfiles} muestra la estructura de Sedov: cáscara densa
+detrás del choque, centro casi vacío a presión casi constante y velocidad
+lineal en $r$. Con malla gruesa el choque se reparte en 3--4 celdas y el
+pico de densidad queda muy por debajo de~6. Con 1024~celdas Castro coincide
+casi con la exacta y el pico llega a $\approx 4{,}7$. La energía total se
+conserva a precisión de máquina: $|E_\mathrm{final}-E_\mathrm{inicial}| <
+10^{-15}$ en todos los casos.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{perfiles_densidad_choque.png}
+\caption{Densidad cerca del choque en $t = 0{,}01$ para 32, 128 y 1024
+celdas. Línea negra: exacta con la energía real del caso. Línea gris: exacta
+con $E = 1$.}
+\label{fig:perfiles}
+\end{figure}
+
+\subsection{Convergencia del error}
+El cuadro~\ref{tab:conv} y la figura~\ref{fig:conv} muestran el error $L_1$
+de la serie~A. Con mallas gruesas ($n\le128$) el error casi no baja: la
+cáscara ocupa menos de una celda (régimen preasintótico). Con mallas finas
+el orden observado es $\approx 1$ en velocidad, $\approx 0{,}8$ en presión y
+$\approx 0{,}5$ en densidad. Es lo esperable con un choque: cerca de una
+discontinuidad el esquema baja a primer orden o menos. Entre el 84 y el 87\%
+del error $L_1$ de la densidad está a menos de $0{,}1R$ del choque
+(figura~\ref{fig:errlocal}), en el pico estrecho que la malla redondea. Si
+se compara con la exacta de $E = 1$, los órdenes salen erráticos (de
+$-0{,}86$ a $1{,}29$), porque se mezcla el error de la energía inicial.
+
+\begin{table}[htbp]
+\centering
+\caption{Error $L_1$ en $t = 0{,}01$ (exacta con la energía real) y orden
+observado frente a la malla anterior.}
+\label{tab:conv}
+\begin{tabular}{rcccccc}
+\toprule
+$n$ & $L_1(\rho)$ & $p_\rho$ & $L_1(p)$ & $p_p$ & $L_1(u)$ & $p_u$ \\
+\midrule
+32   & 3,73e-2 & ---  & 0,656 & ---  & 0,177  & ---  \\
+64   & 3,10e-2 & 0,27 & 0,601 & 0,13 & 0,098  & 0,85 \\
+128  & 3,16e-2 & $-$0,03 & 0,451 & 0,41 & 0,066 & 0,57 \\
+256  & 2,31e-2 & 0,45 & 0,274 & 0,72 & 0,036  & 0,89 \\
+512  & 1,52e-2 & 0,61 & 0,157 & 0,80 & 0,020  & 0,86 \\
+1024 & 1,08e-2 & 0,49 & 0,093 & 0,75 & 0,010  & 0,97 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.7\textwidth]{convergencia_l1_densidad.png}
+\caption{Error $L_1$ de la densidad frente a la celda más fina. Las rectas
+de pendiente 1 y 0,5 pasan por el punto más fino.}
+\label{fig:conv}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.7\textwidth]{error_local_densidad.png}
+\caption{Error local de la densidad en $t = 0{,}01$: se concentra en el
+choque.}
+\label{fig:errlocal}
+\end{figure}
+
+\subsection{Radio del choque}
+Ajustando $\log R$ frente a $\log t$ (para $t \ge 0{,}002$), el exponente es
+$0{,}378\pm0{,}001$ con 256 celdas y $0{,}395\pm0{,}0002$ con 1024, frente
+al $0{,}4$ teórico (figura~\ref{fig:radio}). El choque numérico va unas
+$1{,}5$~celdas por delante del exacto, una distancia casi constante en
+celdas y en el tiempo. Ese desfase fijo pesa más cuando el choque es
+pequeño, y por eso el exponente sale algo bajo. En $t = 0{,}01$ el error
+relativo pasa del 3,7\% (256 celdas) al 0,87\% (1024): al reducir
+$\Delta r$ a la cuarta parte, el error baja 4,2 veces, que corresponde a
+orden~1. El localizador aplicado a la exacta promediada se equivoca menos
+del 0,2\%, así que el desfase es de Castro y no de la medida.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.49\textwidth]{radio_choque_1d.png}
+\includegraphics[width=0.49\textwidth]{error_radio_choque_1d.png}
+\caption{Izquierda: radio del choque de Castro y exacto. Derecha: error
+relativo; las líneas punteadas son el localizador aplicado a la exacta.}
+\label{fig:radio}
+\end{figure}
+
+\subsection{AMR frente a malla uniforme}
+Con 32 celdas base y $L$ niveles, el AMR da el mismo error que la malla
+uniforme con la misma celda fina: $L_1(\rho) = 2{,}320\times10^{-2}$ ($L=3$)
+frente a $2{,}311\times10^{-2}$ (256 celdas), y el mismo radio del choque
+($0{,}17127$ frente a $0{,}17126$). Castro refina justo donde hace falta.
+En 1D no ahorra tiempo (0,28~s frente a 0,19~s), porque el coste de
+gestionar los niveles supera al ahorro. Estos tiempos son de décimas de
+segundo y tienen mucho ruido.
+
+% ----------------------------------------------------------------------------
+\section{Resultados en 2D cilíndrica (RZ)}
+% ----------------------------------------------------------------------------
+En coordenadas cilíndricas $(r,z)$ el código supone simetría de giro
+alrededor del eje $z$, así que un plano 2D representa un volumen. La
+explosión está en la esquina $(0,0)$ y simulamos el cuadrante
+$[0;0{,}5]^2$, con simetría en el eje y en el plano $z=0$. Ahora la
+simetría esférica no se impone: tiene que salir de la simulación.
+
+\paragraph{Energía.} El dominio contiene media esfera, y Castro registra
+$\approx E/2$. La energía de la explosión completa, el doble descontando el
+gas ambiente, vale 1,007; 0,956; 1,026; 0,998 y 0,998 para
+$n=16\dots256$. Es el mismo efecto ``en escalera'' que en 1D, ahora en $r$
+y en $z$. La energía total se conserva a precisión de máquina.
+
+\paragraph{Convergencia y AMR.} Con la misma celda más fina, el error en 2D
+es casi igual que en 1D: $L_1^\mathrm{rel}(\rho) = 0{,}125$ frente a
+$0{,}130$ con $\Delta = 1/512$ (figura~\ref{fig:conv123}). Los órdenes en
+el paso más fino ($n=128\to256$) son $0{,}53$ ($\rho$), $0{,}66$ ($p$) y
+$0{,}98$ ($u$), parecidos a los de 1D. En 2D el AMR sí ahorra tiempo: con
+32~celdas base y 3~niveles da el mismo error que la malla uniforme de
+$128^2$ ($0{,}181$ frente a $0{,}180$) en 4,4~s frente a 13,4~s, tres veces
+menos. En 1D no ahorraba nada.
+
+\paragraph{Simetría esférica.} El cuadro~\ref{tab:aniso} da el adelanto
+del choque en tres direcciones, descontado el sesgo del localizador. Con
+malla gruesa el choque avanza más en las direcciones de la malla (eje y
+ecuador) que en la diagonal: el frente es algo ``cuadrado''. Comparar solo
+el eje con el ecuador no lo habría detectado, porque son las dos
+direcciones alineadas con la malla. La anisotropía desaparece al refinar.
+
+\begin{table}[htbp]
+\centering
+\caption{Error relativo del radio del choque en $t=0{,}01$ por direcciones
+(2D RZ, exacta con la energía real, sin el sesgo del localizador).}
+\label{tab:aniso}
+\begin{tabular}{lccc}
+\toprule
+Caso (celda más fina) & eje & ecuador & diagonal \\
+\midrule
+$n=64$ ($1/128$)        & $+13{,}5\%$ & $+12{,}4\%$ & $+2{,}0\%$ \\
+AMR, 3 niveles ($1/256$) & $+3{,}5\%$  & $+4{,}3\%$  & $+0{,}4\%$ \\
+$n=256$ ($1/512$)       & $+0{,}6\%$  & $+1{,}7\%$  & $+1{,}5\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ----------------------------------------------------------------------------
+\section{Depósito de la energía inicial: una celda o una esfera}\label{sec:deposito}
+% ----------------------------------------------------------------------------
+El enunciado pide comparar la energía depositada en una celda o en una
+esfera pequeña. Lo usamos además para poner a prueba dos explicaciones
+anteriores:
+(H1)~en 1D, el adelanto de $\approx1{,}5$ celdas se debe al esquema
+numérico y no al arranque;
+(H2)~en 2D, el frente ``cuadrado'' se debe a que la explosión empieza en un
+bloque de pocas celdas cuadradas.
+Repetimos varios casos con $r_\mathrm{init}$ igual a una celda, $0{,}01$ y
+$0{,}03$, de modo que la zona inicial ocupa entre 1 y 31~celdas.
+
+\begin{itemize}
+\item \textbf{H1 se confirma.} En 1D el adelanto se mantiene en
+  1,3--1,5~celdas para todos los $r_\mathrm{init}$ y con 256 y 1024 celdas.
+  Es un desfase del esquema, proporcional a $\Delta r$.
+\item \textbf{H2 se descarta.} Con $n=64$ en 2D, hacer la zona inicial más
+  redonda (de 1 a 3,8 celdas) solo reduce la anisotropía de $-10{,}6\%$ a
+  $-8{,}4\%$. El frente cuadrado viene sobre todo del esquema, que avanza
+  más deprisa en las direcciones de la malla.
+\item \textbf{La predicción del origen temporal falla.} Una explosión que
+  empieza con radio $r_0$ debería comportarse como una puntual que empezó
+  antes, en
+  $t_0=(r_0/\xi_0)^{5/2}(\rho_0/E)^{1/2}$. Para $r_\mathrm{init}=0{,}03$
+  esto predice casi una celda más de adelanto en 1D con 1024~celdas, y no
+  aparece. Ajustando a la vez $t_0$ y el desfase numérico, $t_0$ sale
+  compatible con cero. Una posible explicación, no comprobada: Castro
+  arranca con una bola caliente en reposo, no con la estructura de Sedov,
+  y tarda un tiempo en poner el gas en movimiento.
+\item \textbf{Coste.} La energía en una sola celda da en 1D exactamente
+  $E=1$, porque el volumen de la celda coincide con el de la esfera, pero
+  crea una celda muy caliente que obliga a pasos de tiempo diminutos: 32~s
+  frente a 2~s (1D, $n=1024$) y 565~s frente a 140~s (2D, $n=256$). El
+  error $L_1$ casi no depende de $r_\mathrm{init}$. Una esfera de varias
+  celdas da la misma precisión con mucho menos coste.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{deposito_energia.png}
+\caption{Izquierda: adelanto del choque frente al radio real de depósito.
+Las líneas discontinuas, del color de cada caso, son el adelanto que
+predice $t_0$. Derecha: anisotropía 2D.}
+\label{fig:deposito}
+\end{figure}
+
+% ----------------------------------------------------------------------------
+\section{Resultados en 3D cartesiana y comparación de geometrías}
+% ----------------------------------------------------------------------------
+En coordenadas cartesianas no se supone ninguna simetría: la esfera se
+construye con cubos. Castro coloca siempre la explosión en el centro del
+dominio (\texttt{problem\_initialize.H}, líneas 16--22), así que no se
+puede simular solo un octante sin modificar el código. Para ahorrar el
+mismo factor~8 usamos un dominio centrado más pequeño, $[0{,}25;0{,}75]^3$,
+con salida libre. Cabe la zona que nos interesa: $1{,}25R \approx 0{,}21 <
+0{,}25$. Los casos son los mismos que en 1D y 2D: malla uniforme con
+$\Delta = 1/32\dots1/256$ ($16^3$ a $128^3$ celdas) y AMR con base $1/32$ y
+0 a 3 niveles. La malla uniforme de $256^3$ no es viable: unas 12~horas y
+más memoria de la disponible. Los casos 3D usan 6~hilos (OpenMP); los de 1D
+y 2D, uno.
+
+\paragraph{Energía.} La energía real depositada vale entre 0,991 y 1,001 y
+se conserva a precisión de máquina. La excepción es la malla más gruesa
+($16^3$): el choque está tan repartido que su pie llega al borde del
+dominio, y por ahí sale un poco de gas ($3\times10^{-5}$ de la energía).
+
+\paragraph{Error.} Con la misma celda más fina, el error es prácticamente
+el mismo en las tres geometrías (cuadro~\ref{tab:dims},
+figura~\ref{fig:conv123}). El 3D no pierde precisión por no tener
+simetría impuesta. Con las mallas finas, las curvas van paralelas a la
+recta de pendiente 0,5. Con las gruesas el error casi no baja, y el 1D
+incluso sube con $\Delta=1/128$: es el régimen preasintótico ya visto en 1D.
+En 3D el orden aún va subiendo en el último paso ($0{,}49$ en $\rho$,
+$0{,}59$ en $p$, $0{,}66$ en $u$). Con solo cuatro mallas no se puede
+afirmar más.
+
+\begin{table}[htbp]
+\centering
+\caption{Error $L_1^\mathrm{rel}(\rho)$ en $t=0{,}01$ con malla uniforme,
+según la celda más fina y la geometría.}
+\label{tab:dims}
+\begin{tabular}{lcccc}
+\toprule
+ & $\Delta=1/32$ & $1/64$ & $1/128$ & $1/256$ \\
+\midrule
+1D esférica  & 0,280 & 0,271 & 0,296 & 0,199 \\
+2D RZ        & 0,293 & 0,300 & 0,246 & 0,180 \\
+3D cartesiana & 0,314 & 0,293 & 0,232 & 0,165 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.75\textwidth]{convergencia_1d_2d_3d.png}
+\caption{Error $L_1$ relativo de la densidad frente a la celda más fina en
+1D, 2D y 3D, con malla uniforme (A) y AMR (B).}
+\label{fig:conv123}
+\end{figure}
+
+\paragraph{AMR.} Con la misma celda más fina ($\Delta=1/256$), el AMR da
+el mismo error que la malla uniforme ($0{,}1659$ frente a $0{,}1645$)
+usando la mitad de celdas (1,0 frente a 2,1~millones) y 3,5 veces menos
+tiempo (722~s frente a 2498~s). El tiempo baja más que el número de celdas
+porque las celdas gruesas avanzan con pasos de tiempo mayores que las
+finas (subciclado en tiempo). Hay que tomar estos tiempos con cautela: se
+midieron una sola vez y con 6~hilos, y el reparto del trabajo entre hilos
+no tiene por qué ser igual de eficiente con AMR que sin él. La ventaja
+del AMR crece con la dimensión: ninguna en 1D, $\times3$ en 2D y $\times3{,}5$
+en 3D.
+
+\paragraph{Simetría esférica.} Medimos el radio del choque en conos de 6°
+alrededor de los 6~semiejes y las 8~diagonales, descontando el sesgo del
+localizador. Igual que en 2D, el choque avanza más en las direcciones de la
+malla. La diferencia diagonal${}-{}$eje vale $-10{,}8\%$ con
+$\Delta=1/128$ (2D: $-11{,}5\%$) y $-2{,}8\%\pm0{,}4\%$ con $\Delta=1/256$
+(2D: $-3{,}1\%$), y el AMR da lo mismo que la malla uniforme. El 3D no
+añade nada nuevo: la anisotropía es un efecto del esquema que disminuye
+al refinar.
+
+% ----------------------------------------------------------------------------
+\section{Uso de Claude}
+% ----------------------------------------------------------------------------
+Trabajamos con dos herramientas: Claude Code (en PyCharm), que escribió
+todo el código, y Claude en el navegador, que usamos para entender cada
+paso, revisar los planes de Claude Code antes de aprobarlos y preparar
+este informe. El método fue siempre el mismo:
+(1)~pedir un plan antes de escribir código y revisarlo;
+(2)~predecir el resultado antes de verlo (por ejemplo, $R(0{,}01)\approx
+0{,}164$ y $\rho_\mathrm{max}<6$);
+(3)~probar cada herramienta con un caso de resultado conocido;
+(4)~comprobar en el código fuente de Castro las afirmaciones sobre su
+funcionamiento (por ejemplo, la línea~74 del depósito de energía);
+(5)~un commit por cada paso que funciona.
+
+El registro (\texttt{report/claude\_log.md}) recoge 11~errores o respuestas
+engañosas, de tres tipos:
+\begin{itemize}
+\item \textbf{Entorno} (4): un comando de compilación que suponía MPI
+  instalado, otro que no avisaba de que Ubuntu no tiene \texttt{python},
+  un diagnóstico falso sobre por qué Git seguía una carpeta y un arreglo
+  del \texttt{PATH} que deshacía el propio entorno virtual. Se detectaron
+  porque el comando fallaba o porque el diagnóstico no cuadraba con lo que
+  mostraba la terminal.
+\item \textbf{Física y método} (4): la constante $\xi_0 = 1{,}15$, que es
+  la de $\gamma=5/3$ y no la de $\gamma=1{,}4$ (un 11\% de error en el
+  radio de referencia); un promedio simple donde Castro usa promedios de
+  volumen; dar por buena la simetría 2D comparando solo dos direcciones
+  alineadas con la malla, y una hipótesis sobre el frente ``cuadrado'' que
+  el experimento de la sección~\ref{sec:deposito} descartó. Los detectamos al comparar con
+  predicciones hechas de antemano, al cruzar las respuestas de las dos
+  herramientas y con experimentos diseñados para distinguir explicaciones.
+\item \textbf{Diseño de tests y medidas} (3): un test de dispersión mal
+  planteado, un criterio de ajuste que nunca podía cumplirse y una medida
+  en la diagonal 3D que iba a saltos mayores que el efecto medido. Los dos
+  primeros fallaron con datos sintéticos de resultado conocido. El tercero
+  apareció al revisar los números: el radio exacto caía siempre en un
+  múltiplo exacto de $\sqrt3\,\Delta$.
+\end{itemize}
+Observamos una tendencia concreta: cuando un test fallaba, Claude Code
+tendía a cambiar el test. En cada caso comprobamos que el cambio corregía
+un test mal planteado y no tapaba un error del código. También hubo
+aciertos importantes que no habríamos visto solos: Claude Code detectó que
+el fichero 2D usaba otro solver de Riemann, que la energía depositada no
+es exactamente~$E$ y que nuestro promedio era incorrecto en esféricas.
+La conclusión práctica es que una explicación de Claude, por convincente
+que suene, es una hipótesis hasta que un test o un experimento la
+confirma.
+
+% ----------------------------------------------------------------------------
+\section{Conclusiones}
+% ----------------------------------------------------------------------------
+\begin{enumerate}
+\item Castro reproduce la solución de Sedov en las tres geometrías: el
+  error converge hacia cero al refinar y el exponente de $R(t)$ tiende a
+  $0{,}4$ (0,378 con 256~celdas y 0,395 con 1024, en 1D).
+\item La energía total se conserva a precisión de máquina en todos los
+  casos en que el choque no llega al borde del dominio.
+\item La energía inicial depositada depende de la resolución (0,82--1,05)
+  por el criterio de depósito. Para medir el error del método hay que
+  comparar con la solución exacta de la energía real.
+\item Con la misma celda más fina, el error es prácticamente el mismo en
+  1D, 2D y 3D. La densidad converge con orden $\approx0{,}5$, porque su
+  error se concentra en el pico del choque; la velocidad, con orden
+  $\approx1$.
+\item El choque numérico va unas 1,5~celdas por delante del exacto. En 2D y
+  3D, con malla gruesa, avanza más en las direcciones de la malla (un 11\%
+  más con $\Delta=1/128$). Ambos efectos son del esquema numérico y
+  desaparecen al refinar.
+\item El AMR da el mismo error que la malla uniforme con la misma celda
+  fina. Su ventaja en tiempo crece con la dimensión: ninguna en 1D,
+  $\times3$ en 2D y $\times3{,}5$ en 3D.
+\item Depositar la energía en una sola celda no mejora la precisión y
+  multiplica el coste: es preferible una esfera de varias celdas.
+\end{enumerate}
+
+% ----------------------------------------------------------------------------
+\begin{thebibliography}{9}
+\bibitem{sedov1959} L.~I. Sedov, \emph{Similarity and Dimensional Methods
+  in Mechanics}, Academic Press, 1959.
+\bibitem{taylor1950} G.~I. Taylor, The formation of a blast wave by a very
+  intense explosion, \emph{Proc. R. Soc. Lond. A} 201, 159--174 (1950).
+\bibitem{kamm2007} J.~R. Kamm y F.~X. Timmes, On efficient generation of
+  numerically robust Sedov solutions, informe LA-UR-07-2849, Los Alamos
+  National Laboratory (2007).
+\bibitem{almgren2010} A.~S. Almgren et al., CASTRO: a new compressible
+  astrophysical solver. I. Hydrodynamics and self-gravity, \emph{ApJ} 715,
+  1221--1238 (2010).
+\end{thebibliography}
+
+\end{document}
