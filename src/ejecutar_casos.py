@@ -1,9 +1,15 @@
-"""Lanza las simulaciones de Sedov con Castro, en 1D esférico o en 2D cilíndrico (RZ).
+"""Lanza las simulaciones de Sedov con Castro: 1D esférico, 2D cilíndrico (RZ) o 3D cartesiano.
 
 Uso:
     python src/ejecutar_casos.py                     # 1D: ejecuta los casos que falten
     python src/ejecutar_casos.py --dimension 2       # 2D RZ
+    python src/ejecutar_casos.py --dimension 3       # 3D cartesiano (OpenMP, 6 hilos)
     python src/ejecutar_casos.py --solo-resumen      # solo comprueba los casos y escribe el CSV
+
+Casos 3D (inputs.3d.sph con dominio reducido [0.25, 0.75]³, explosión en el centro):
+    Serie A (malla uniforme): n_cell = 16, 32, 64, 128 por dirección (dx = 1/32 … 1/256).
+    Serie B (AMR):            n_cell = 16 con max_level = 0, 1, 2, 3.
+    Se ejecutan de menor a mayor malla base, así que el caso grande (n128) va el último.
 
 Casos 1D (inputs.1d.sph, dominio [0, 1]):
     Serie A (malla uniforme): n_cell = 32, 64, 128, 256, 512, 1024 con max_level = 0.
@@ -28,6 +34,7 @@ y así el comando coincide con el de los casos 1D ya ejecutados.
 
 import argparse
 import csv
+import os
 import re
 import shlex
 import shutil
@@ -63,6 +70,31 @@ CONFIGURACION = {
         "opciones_extra": ["castro.riemann_solver=0", "castro.use_flattening=1",
                            "castro.ppm_type=1"],
         "csv": RAIZ_PROYECTO / "results" / "casos_2d.csv",
+    },
+    3: {
+        "ejecutable": CASTRO_SEDOV / "Castro3d.gnu.OMP.ex",
+        "inputs": "inputs.3d.sph",
+        "prefijo": "3d_xyz",
+        "serie_a": (16, 32, 64, 128),
+        "n_base_amr": 16,
+        "opciones_extra": [
+            # Mismas opciones numéricas que 1D y 2D
+            "castro.riemann_solver=0", "castro.use_flattening=1", "castro.ppm_type=1",
+            # Dominio centrado de semiancho 0.25 (en vez de [0, 1]³): 8 veces menos celdas.
+            # El octante no es posible: problem_initialize.H:16-22 pone siempre la
+            # explosión en el centro del dominio en cartesianas.
+            "geometry.prob_lo=0.25 0.25 0.25", "geometry.prob_hi=0.75 0.75 0.75",
+            # Solo el checkpoint final (Castro siempre lo escribe al terminar)
+            "amr.check_int=-1",
+            # Solo las variables que usamos (10 en vez de ~36): menos disco
+            "amr.plot_vars=density xmom ymom zmom rho_E rho_e",
+            "amr.derive_plot_vars=pressure x_velocity y_velocity z_velocity",
+        ],
+        # Casos grandes (resolución efectiva >= 128 celdas): un plotfile cada 0.002
+        "celdas_caso_grande": 128,
+        "plot_per_grande": 0.002,
+        "entorno": {"OMP_NUM_THREADS": "6"},
+        "csv": RAIZ_PROYECTO / "results" / "casos_3d.csv",
     },
 }
 NIVELES_AMR = (0, 1, 2, 3)
@@ -136,10 +168,25 @@ def construir_comando(n_cell, max_level, dimension=1, ejecutable=None, cambios=(
         f"amr.n_cell={celdas}",
         f"amr.max_level={max_level}",
         f"max_step={MAX_STEP}",
-        f"amr.plot_per={PLOT_PER}",
+        f"amr.plot_per={periodo_plotfiles(n_cell, max_level, dimension)}",
         "amr.plot_int=-1",
         *combinar_opciones(configuracion["opciones_extra"], cambios),
     ]
+
+
+def periodo_plotfiles(n_cell, max_level, dimension=1):
+    """Cada cuánto tiempo se escribe un plotfile: 0.001, o 0.002 en los casos 3D grandes."""
+    configuracion = CONFIGURACION[dimension]
+    umbral = configuracion.get("celdas_caso_grande")
+    # Resolución efectiva: celdas por dirección del nivel más fino
+    if umbral is not None and n_cell * 2**max_level >= umbral:
+        return configuracion["plot_per_grande"]
+    return PLOT_PER
+
+
+def entorno_ejecucion(dimension=1):
+    """Variables de entorno extra para Castro (en 3D, el número de hilos OpenMP)."""
+    return dict(CONFIGURACION[dimension].get("entorno", {}))
 
 
 # ---------- Funciones que leen o escriben ficheros ----------
@@ -190,14 +237,17 @@ def ejecutar_caso(n_cell, max_level, dimension=1, sufijo="", cambios=()):
     shutil.copy(CASTRO_SEDOV / inputs, carpeta / inputs)
 
     comando = construir_comando(n_cell, max_level, dimension, cambios=cambios)
+    entorno_extra = entorno_ejecucion(dimension)
+    prefijo_entorno = "".join(f"{clave}={valor} " for clave, valor in entorno_extra.items())
     (carpeta / FICHERO_COMANDO).write_text(
-        f"# Ejecutado en: {carpeta}\n{shlex.join(comando)}\n")
+        f"# Ejecutado en: {carpeta}\n{prefijo_entorno}{shlex.join(comando)}\n")
 
     # Toda la salida de Castro (normal y de errores) va directamente a castro.log
     inicio = time.perf_counter()
     with open(carpeta / FICHERO_LOG, "w") as log:
         resultado = subprocess.run(comando, cwd=carpeta, stdout=log,
-                                   stderr=subprocess.STDOUT)
+                                   stderr=subprocess.STDOUT,
+                                   env={**os.environ, **entorno_extra})
     duracion = time.perf_counter() - inicio
     (carpeta / FICHERO_TIEMPO).write_text(f"{duracion:.3f}\n")
 
@@ -234,8 +284,8 @@ def escribir_csv(filas, ruta=RESUMEN_CSV):
 
 def main():
     parser = argparse.ArgumentParser(description="Lanza los casos de Sedov con Castro.")
-    parser.add_argument("--dimension", type=int, choices=(1, 2), default=1,
-                        help="1 = esférico 1D, 2 = cilíndrico RZ (por defecto 1)")
+    parser.add_argument("--dimension", type=int, choices=(1, 2, 3), default=1,
+                        help="1 = esférico 1D, 2 = cilíndrico RZ, 3 = cartesiano (por defecto 1)")
     parser.add_argument("--solo-resumen", action="store_true",
                         help="no ejecuta Castro; solo comprueba los casos y escribe el CSV")
     args = parser.parse_args()
@@ -245,7 +295,8 @@ def main():
     casos = lista_casos(dimension)
 
     if not args.solo_resumen:
-        for n_cell, max_level in casos:
+        # De menor a mayor malla base: los casos caros (n_cell grande) al final
+        for n_cell, max_level in sorted(casos, key=lambda caso: caso[0]):
             nombre = nombre_caso(n_cell, max_level, dimension)
             if caso_terminado(CARPETA_RUNS / nombre):
                 print(f"{nombre}: ya tiene el plotfile final, se salta.")

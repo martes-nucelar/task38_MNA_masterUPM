@@ -54,6 +54,31 @@ def test_comando_2d_con_otro_resolvedor_de_riemann():
     assert ec.nombre_caso(64, 0, dimension=2, sufijo="riemann1") == "2d_rz_n64_L0_riemann1"
 
 
+def test_comando_3d():
+    comando = ec.construir_comando(64, 0, dimension=3)
+    assert comando[0].endswith("Castro3d.gnu.OMP.ex")
+    assert comando[1] == "inputs.3d.sph"
+    for parametro in ("amr.n_cell=64 64 64", "amr.max_level=0", "max_step=1000000",
+                      "amr.plot_per=0.001", "amr.plot_int=-1", "amr.check_int=-1",
+                      "castro.riemann_solver=0", "castro.use_flattening=1", "castro.ppm_type=1",
+                      "geometry.prob_lo=0.25 0.25 0.25", "geometry.prob_hi=0.75 0.75 0.75",
+                      "amr.plot_vars=density xmom ymom zmom rho_E rho_e",
+                      "amr.derive_plot_vars=pressure x_velocity y_velocity z_velocity"):
+        assert parametro in comando
+    assert ec.nombre_caso(64, 0, dimension=3) == "3d_xyz_n64_L0"
+    assert ec.entorno_ejecucion(3) == {"OMP_NUM_THREADS": "6"}
+    assert ec.entorno_ejecucion(2) == {}
+
+
+def test_plotfiles_menos_frecuentes_en_casos_3d_grandes():
+    assert ec.periodo_plotfiles(64, 0, 3) == 0.001
+    assert ec.periodo_plotfiles(128, 0, 3) == 0.002
+    assert ec.periodo_plotfiles(16, 3, 3) == 0.002   # resolución efectiva 16·2³ = 128
+    assert ec.periodo_plotfiles(16, 2, 3) == 0.001
+    assert ec.periodo_plotfiles(256, 0, 2) == 0.001  # 1D y 2D no cambian
+    assert "amr.plot_per=0.002" in ec.construir_comando(128, 0, dimension=3)
+
+
 def test_lista_casos_2d():
     casos = ec.lista_casos(dimension=2)
     assert len(casos) == 8

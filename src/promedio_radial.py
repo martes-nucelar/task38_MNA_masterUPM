@@ -1,4 +1,8 @@
-"""Perfil frente al radio esférico de un plotfile de Castro 2D cilíndrico (RZ).
+"""Perfil frente al radio esférico de un plotfile de Castro 2D cilíndrico (RZ) o 3D cartesiano.
+
+En 3D cartesiano (celdas_cartesianas) cada celda es un cubo de volumen dx·dy·dz
+y el radio esférico se mide desde el centro del dominio. El resto (bins,
+media y dispersión ponderadas por volumen) es igual que en RZ.
 
 Uso:
     python src/promedio_radial.py runs/2d_rz_n64_L0/sedov_2d_sph_in_cyl_plt00337
@@ -67,6 +71,35 @@ def celdas_rz(ds):
     }
 
 
+def celdas_cartesianas(ds):
+    """Celdas reales (hoja) de un plotfile 3D cartesiano, con su volumen y radio esférico.
+
+    La explosión está en el centro del dominio (Castro la pone ahí en cartesianas:
+    Exec/hydro_tests/Sedov/problem_initialize.H:16-22). Medimos todo desde ese centro.
+    """
+    datos = ds.all_data()
+    centro = 0.5 * (ds.domain_left_edge.d + ds.domain_right_edge.d)
+    x = datos["index", "x"].d - centro[0]
+    y = datos["index", "y"].d - centro[1]
+    z = datos["index", "z"].d - centro[2]
+    dx = datos["index", "dx"].d
+    dy = datos["index", "dy"].d
+    dz = datos["index", "dz"].d
+    u = datos["boxlib", "x_velocity"].d
+    v = datos["boxlib", "y_velocity"].d
+    w = datos["boxlib", "z_velocity"].d
+    s = np.sqrt(x**2 + y**2 + z**2)
+    return {
+        "x": x, "y": y, "z": z, "dx": dx, "dy": dy, "dz": dz,
+        "volumen": dx * dy * dz,
+        "s": s,
+        "densidad": datos["boxlib", "density"].d,
+        "presion": datos["boxlib", "pressure"].d,
+        # componente radial de la velocidad: proyección sobre la dirección hacia fuera
+        "velocidad_s": (u * x + v * y + w * z) / s,
+    }
+
+
 def perfil_radial(s, q, volumen, ancho_bin):
     """Media y dispersión de q, ponderadas por volumen, en bins de s.
 
@@ -112,8 +145,12 @@ def main():
 
     yt.set_log_level(40)
     ds = yt.load(str(ruta))
-    celdas = celdas_rz(ds)
-    ancho = min(celdas["dr"].min(), celdas["dz"].min())
+    if ds.dimensionality == 3:
+        celdas = celdas_cartesianas(ds)
+        ancho = celdas["dx"].min()
+    else:
+        celdas = celdas_rz(ds)
+        ancho = min(celdas["dr"].min(), celdas["dz"].min())
     print(f"t = {float(ds.current_time.d):g}, {len(celdas['s'])} celdas, bins de anchura {ancho:g}")
 
     fig, ejes = plt.subplots(3, 1, sharex=True, figsize=(6, 8))
@@ -128,7 +165,8 @@ def main():
         eje.grid(alpha=0.3)
     ejes[0].legend(fontsize=8)
     ejes[-1].set_xlabel(r"$s = \sqrt{r^2 + z^2}$")
-    ejes[0].set_title(f"Promedio radial (2D RZ), t = {float(ds.current_time.d):g}")
+    geometria = "3D cartesiano" if ds.dimensionality == 3 else "2D RZ"
+    ejes[0].set_title(f"Promedio radial ({geometria}), t = {float(ds.current_time.d):g}")
     fig.tight_layout()
     salida = CARPETA_RESULTADOS / f"perfil_radial_{ruta.parent.name}_{ruta.name}.png"
     salida.parent.mkdir(parents=True, exist_ok=True)
