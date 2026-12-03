@@ -44,6 +44,7 @@ GEOMETRIA = "esferica"
 FACTOR_ESFERA = 1.25
 VARIABLES = ("densidad", "presion", "velocidad")
 CELDAS_POR_BLOQUE = 100_000
+DX_ZONA_FINA = 1 / 128  # las rectas de referencia de la figura solo llegan hasta aquí
 
 
 # ---------- Funciones puras ----------
@@ -154,17 +155,29 @@ def figura_convergencia(resultados, ruta):
                        [float(r["L1rel_vol_densidad"]) for r in datos], estilo,
                        color=colores[dimension], markerfacecolor="none" if serie == "B" else None,
                        label=f"{dimension}D {nombre} (serie {serie})")
-    mas_fino = min((r for r in resultados if r["dimension"] == 3 and es_serie_a(r)),
-                   key=lambda r: r["dx_min"])
-    dx_ref = np.array([mas_fino["dx_min"], 1 / 32])
+    # Rectas de referencia solo en la zona fina (dx <= DX_ZONA_FINA), ancladas en el
+    # punto más fino de todas las dimensiones (1D, dx = 1/1024)
+    mas_fino = min(resultados, key=lambda r: r["dx_min"])
+    l1_mas_fino = float(mas_fino["L1rel_vol_densidad"])
+    dx_ref = np.array([mas_fino["dx_min"], DX_ZONA_FINA])
     for pendiente, estilo in ((1.0, "k--"), (0.5, "k:")):
-        eje.loglog(dx_ref, float(mas_fino["L1rel_vol_densidad"]) * (dx_ref / dx_ref[0]) ** pendiente,
-                   estilo, linewidth=1, label=f"pendiente {pendiente:g} (por el 3D más fino)")
+        eje.loglog(dx_ref, l1_mas_fino * (dx_ref / dx_ref[0]) ** pendiente, estilo, linewidth=1.5,
+                   label=f"pendiente {pendiente:g} (anclada en {mas_fino['dimension']}D, "
+                         f"dx = 1/{round(1 / mas_fino['dx_min'])})")
+    # Eje vertical ajustado al rango de los datos (la recta de pendiente 1 se sale por arriba)
+    errores = [float(r["L1rel_vol_densidad"]) for r in resultados]
+    eje.set_ylim(min(errores) / 1.1, max(errores) * 1.1)
+    marcas = [0.1, 0.15, 0.2, 0.25, 0.3]
+    eje.set_yticks(marcas, [f"{m:g}" for m in marcas])
+    eje.set_yticks([], minor=True)
+    eje.axvline(DX_ZONA_FINA, color="gray", linewidth=0.8, alpha=0.6)
+    eje.text(DX_ZONA_FINA * 0.95, max(errores) * 1.08, "zona fina\n" + r"$\Delta x \leq 1/128$",
+             ha="right", va="top", fontsize=7, color="gray")
     eje.set_xlabel(r"$\Delta x_{\min}$")
     eje.set_ylabel(r"$L_1$ relativo de volumen de $\rho$ ($s \leq 1.25\,R$)")
     eje.set_title("Sedov esférico, t = 0.01: 1D, 2D RZ y 3D cartesiano")
     eje.grid(which="both", alpha=0.3)
-    eje.legend(fontsize=7)
+    eje.legend(fontsize=7, loc="lower right")
     fig.tight_layout()
     fig.savefig(ruta, dpi=150)
     plt.close(fig)
