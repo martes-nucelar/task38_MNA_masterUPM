@@ -5,3 +5,4 @@ __pycache__/
 *_chk*/
 runs/**/*_diag.out
 runs/**/castro.log
+runs/*.log
