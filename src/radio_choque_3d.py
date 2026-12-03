@@ -1,17 +1,23 @@
-"""Radio del choque en 3D cartesiano a lo largo de un eje y de la diagonal (1,1,1).
+"""Radio del choque en 3D cartesiano a lo largo de los ejes y de las diagonales (±1,±1,±1).
 
 Uso:
     python src/radio_choque_3d.py
 
-Cortes (coordenadas medidas desde el centro de la explosión, que cae en una
-esquina de celda porque n_cell es par):
-  - eje +x:          celdas con y = dy/2 y z = dz/2, x > 0 (las más cercanas al eje);
-  - diagonal (1,1,1): celdas con x = y = z > 0. Con celdas cúbicas la diagonal
-                      pasa justo por sus centros (también con AMR). Es la
-                      dirección peor alineada con la malla.
-En cada corte: radio_choque_umbral (de radio_choque_1d.py) sobre la densidad
-frente a s, y el mismo localizador sobre la exacta promediada en las mismas
-celdas, para descontar su sesgo (como en radio_choque_2d.py).
+Por qué conos y no cortes de una fila de celdas:
+  A lo largo de la diagonal los centros de celda están separados √3·dx. Con un
+  choque brusco (una celda con el máximo y la siguiente ya en el ambiente) el
+  localizador devuelve siempre el punto medio entre los dos centros, así que el
+  radio medido va a saltos de √3·dx (el 4 % de R incluso con dx = 1/256).
+
+Método:
+  - Para cada familia de direcciones (los 6 semiejes o las 8 diagonales) se toman
+    las celdas cuyo ángulo con alguna de esas direcciones es menor que ANGULO_CONO.
+  - Esas celdas se agrupan en anillos de s de anchura dx_min y en cada anillo se
+    calcula la media de s y de la densidad (ponderadas por volumen). Como las
+    celdas del cono están a distancias s muy variadas, el perfil ya no va a saltos.
+  - Sobre ese perfil se aplica radio_choque_umbral (de radio_choque_1d.py).
+  - Lo mismo con la exacta promediada en las mismas celdas, para descontar el
+    sesgo del localizador (como en radio_choque_2d.py).
 
 Unidades: problema adimensional.
 """
@@ -37,40 +43,78 @@ from sedov_exacta import radio_choque
 
 CARPETA_RESULTADOS = Path(__file__).resolve().parent.parent / "results"
 CASOS = ("3d_xyz_n64_L0", "3d_xyz_n128_L0", "3d_xyz_n16_L3")
-DIRECCIONES = ("eje", "diagonal")
 GEOMETRIA = "esferica"
+ANGULO_CONO = np.radians(6.0)
+# Banda de s donde se busca el choque, en unidades del radio exacto
+# (Castro llega a ir un 40 % por delante en el eje con malla gruesa y t pequeño)
+BANDA_S = (0.5, 2.0)
+
+# Vectores unitarios de cada familia de direcciones
+DIRECCIONES = {
+    "eje": np.array([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]],
+                    dtype=float),
+    "diagonal": np.array([[i, j, k] for i in (1, -1) for j in (1, -1) for k in (1, -1)],
+                         dtype=float) / np.sqrt(3),
+}
 
 
-def corte(celdas, direccion):
-    """Índices de las celdas de un corte, ordenados por distancia al centro."""
-    tolerancia = 1e-9 * celdas["dx"].min()
-    if direccion == "eje":
-        en_corte = ((np.abs(celdas["y"] - celdas["dy"] / 2) < tolerancia)
-                    & (np.abs(celdas["z"] - celdas["dz"] / 2) < tolerancia) & (celdas["x"] > 0))
-    elif direccion == "diagonal":
-        en_corte = ((np.abs(celdas["x"] - celdas["y"]) < tolerancia)
-                    & (np.abs(celdas["x"] - celdas["z"]) < tolerancia) & (celdas["x"] > 0))
-    else:
-        raise ValueError(f"Dirección desconocida: {direccion}")
-    indices = np.where(en_corte)[0]
-    return indices[np.argsort(celdas["s"][indices])]
+# ---------- Funciones puras ----------
+
+def en_cono(celdas, direccion, angulo=ANGULO_CONO, s_min=0.0, s_max=np.inf):
+    """Máscara de las celdas a menos de `angulo` de alguna dirección de la familia."""
+    posiciones = np.stack([celdas["x"], celdas["y"], celdas["z"]], axis=1)
+    s = celdas["s"]
+    # coseno del ángulo con cada dirección; basta con que una supere cos(angulo)
+    cosenos = posiciones @ DIRECCIONES[direccion].T / np.where(s > 0, s, np.inf)[:, None]
+    return (cosenos.max(axis=1) > np.cos(angulo)) & (s >= s_min) & (s <= s_max)
 
 
-def radios_por_direccion(celdas, densidad_ambiente, densidad=None):
-    """Radio del choque en cada dirección (por defecto con la densidad de Castro)."""
+def perfil_cono(celdas, mascara, densidad, ancho_bin):
+    """Perfil de densidad en anillos de s (medias ponderadas por volumen) de las celdas elegidas.
+
+    Devuelve (s_medio, densidad_media), ordenados por s. Los anillos vacíos no aparecen.
+    """
+    s = celdas["s"][mascara]
+    q = densidad[mascara]
+    volumen = (celdas["dx"] * celdas["dy"] * celdas["dz"])[mascara]
+    indice = np.floor(s / ancho_bin).astype(int)
+    anillos, inverso = np.unique(indice, return_inverse=True)
+    peso = np.bincount(inverso, weights=volumen)
+    s_medio = np.bincount(inverso, weights=volumen * s) / peso
+    q_medio = np.bincount(inverso, weights=volumen * q) / peso
+    return s_medio, q_medio
+
+
+def radios_por_direccion(celdas, densidad_ambiente, r_referencia, densidad=None,
+                         angulo=ANGULO_CONO):
+    """Radio del choque en cada familia de direcciones (por defecto con la densidad de Castro).
+
+    r_referencia (el radio exacto) solo fija la banda de s donde se busca el choque.
+    """
     if densidad is None:
         densidad = celdas["densidad"]
-    return {d: radio_choque_umbral(celdas["s"][corte(celdas, d)], densidad[corte(celdas, d)],
-                                   densidad_ambiente) for d in DIRECCIONES}
+    ancho = celdas["dx"].min()
+    radios = {}
+    for d in DIRECCIONES:
+        mascara = en_cono(celdas, d, angulo, BANDA_S[0] * r_referencia, BANDA_S[1] * r_referencia)
+        s_medio, q_medio = perfil_cono(celdas, mascara, densidad, ancho)
+        radios[d] = radio_choque_umbral(s_medio, q_medio, densidad_ambiente)
+    return radios
 
 
-def densidad_exacta_en_cortes(celdas, t, energia):
-    """Exacta promediada solo en las celdas de los cortes (NaN en el resto)."""
-    en_cortes = np.unique(np.concatenate([corte(celdas, d) for d in DIRECCIONES]))
-    sub = {clave: valores[en_cortes] for clave, valores in celdas.items()}
+# ---------- Funciones que leen plotfiles ----------
+
+def densidad_exacta_en_conos(celdas, t, energia, r_referencia):
+    """Exacta promediada solo en las celdas de los conos (NaN en el resto)."""
+    en_conos = np.zeros(len(celdas["s"]), dtype=bool)
+    for d in DIRECCIONES:
+        en_conos |= en_cono(celdas, d, ANGULO_CONO, BANDA_S[0] * r_referencia,
+                            BANDA_S[1] * r_referencia)
+    indices = np.where(en_conos)[0]
+    sub = {clave: valores[indices] for clave, valores in celdas.items()}
     exacta = exacta_promediada_3d(sub, t, energia, r_max=np.inf)
     densidad = np.full(len(celdas["s"]), np.nan)
-    densidad[en_cortes] = exacta["densidad"]
+    densidad[indices] = exacta["densidad"]
     return densidad
 
 
@@ -89,12 +133,14 @@ def analizar_caso(nombre):
         if t <= 0:
             continue  # en t = 0 aún no hay choque
         celdas = celdas_cartesianas(ds)
-        radios = radios_por_direccion(celdas, densidad_ambiente)
-        radios_exacta = radios_por_direccion(celdas, densidad_ambiente,
-                                             densidad_exacta_en_cortes(celdas, t, energia))
         r_exacto = float(radio_choque(t, energia, densidad_ambiente, GAMMA, GEOMETRIA))
+        radios = radios_por_direccion(celdas, densidad_ambiente, r_exacto)
+        radios_exacta = radios_por_direccion(
+            celdas, densidad_ambiente, r_exacto,
+            densidad_exacta_en_conos(celdas, t, energia, r_exacto))
         dx = celdas["dx"].min()
-        fila = {"caso": nombre, "energia": energia, "dx_min": dx, "t": t, "R_exacto": r_exacto}
+        fila = {"caso": nombre, "energia": energia, "dx_min": dx, "t": t, "R_exacto": r_exacto,
+                "angulo_cono_grados": np.degrees(ANGULO_CONO)}
         for d in DIRECCIONES:
             fila[f"R_{d}"] = radios[d]
             fila[f"R_loc_exacta_{d}"] = radios_exacta[d]
@@ -109,6 +155,8 @@ def analizar_caso(nombre):
               f"diagonal {fila['adelanto_celdas_diagonal']:+.2f} celdas", flush=True)
     return filas
 
+
+# ---------- Figura ----------
 
 def figura(filas_por_caso, ruta):
     colores = {"eje": "tab:blue", "diagonal": "tab:green"}
@@ -127,11 +175,14 @@ def figura(filas_por_caso, ruta):
         eje.grid(alpha=0.3)
     np.atleast_1d(ejes)[0].set_ylabel(r"$\Delta R / R_{\rm exacto}$")
     np.atleast_1d(ejes)[0].legend(fontsize=6)
-    fig.suptitle("Radio del choque 3D: eje frente a diagonal (1,1,1), sin el sesgo del localizador")
+    fig.suptitle(f"Radio del choque 3D en conos de {np.degrees(ANGULO_CONO):g}°: "
+                 "ejes frente a diagonales, sin el sesgo del localizador")
     fig.tight_layout()
     fig.savefig(ruta, dpi=150)
     plt.close(fig)
 
+
+# ---------- Programa principal ----------
 
 def main():
     filas_por_caso = {nombre: analizar_caso(nombre) for nombre in CASOS
@@ -142,7 +193,8 @@ def main():
         escritor.writeheader()
         escritor.writerows(todas)
 
-    print("\nRadio del choque 3D en t = 0.01 (sin el sesgo del localizador):")
+    print(f"\nRadio del choque 3D en t = 0.01 (conos de {np.degrees(ANGULO_CONO):g}°, "
+          "sin el sesgo del localizador):")
     for nombre, filas in filas_por_caso.items():
         f = filas[-1]
         print(f"  {nombre:16s} R_exacto = {f['R_exacto']:.5f}  "
