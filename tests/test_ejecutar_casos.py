@@ -29,6 +29,19 @@ def test_comando_por_defecto_usa_el_ejecutable_1d():
     assert not any(c.startswith("castro.") for c in comando)
 
 
+def test_comando_1d_igual_que_el_ya_ejecutado():
+    # Mismo orden que runs/1d_sph_n1024_L0/comando.txt
+    assert ec.construir_comando(1024, 0, ejecutable="X") == [
+        "X", "inputs.1d.sph", "amr.n_cell=1024", "amr.max_level=0", "max_step=1000000",
+        "amr.plot_per=0.001", "amr.plot_int=-1"]
+
+
+def test_cambios_sustituyen_plot_per_sin_repetirlo():
+    comando = ec.construir_comando(1024, 0, cambios=["amr.plot_per=0.0001"])
+    assert [c for c in comando if c.startswith("amr.plot_per=")] == ["amr.plot_per=0.0001"]
+    assert "amr.plot_int=-1" in comando
+
+
 def test_nombre_caso_2d():
     assert ec.nombre_caso(64, 0, dimension=2) == "2d_rz_n64_L0"
     assert ec.nombre_caso(16, 3, dimension=2) == "2d_rz_n16_L3"

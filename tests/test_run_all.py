@@ -55,3 +55,13 @@ def test_figuras_que_faltan(tmp_path):
     citadas, faltan = run_all.figuras_que_faltan(tex)
     assert citadas == ["a.png", "b", "d.png"]
     assert faltan == ["d.png"]
+
+
+def test_casos_necesarios_incluye_el_caso_espacio_tiempo():
+    casos = run_all.casos_necesarios()
+    nombres = [carpeta.name for carpeta, _ in casos]
+    assert len(nombres) == 35
+    assert len(set(nombres)) == 35  # sin repetidos
+    assert "1d_sph_n1024_L0_espaciotiempo" in nombres
+    como = dict((c.name, como) for c, como in casos)["1d_sph_n1024_L0_espaciotiempo"]
+    assert como == (1024, 0, 1, "espaciotiempo", ["amr.plot_per=0.0001"])

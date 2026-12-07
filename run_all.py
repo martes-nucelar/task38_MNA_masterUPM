@@ -36,6 +36,8 @@ EXTENSIONES_FIGURA = (".pdf", ".png", ".jpg", ".jpeg", ".eps")
 CASO_PRUEBA = "prueba_1d_sph"
 # Caso 2D con el otro resolvedor de Riemann: (n_cell, max_level, dimensión, sufijo, cambios)
 CASO_RIEMANN = (64, 0, 2, "riemann1", ["castro.riemann_solver=1"])
+# Caso 1D n1024 con un plotfile cada 0.0001 (diagrama espacio-tiempo); tarda segundos
+CASO_ESPACIO_TIEMPO = (1024, 0, 1, "espaciotiempo", ["amr.plot_per=0.0001"])
 
 
 # ---------- Funciones puras: figuras citadas en el informe ----------
@@ -92,8 +94,9 @@ def casos_necesarios():
         for n_cell, nivel in sorted(ec.lista_casos(dimension), key=lambda c: c[0]):
             casos.append((ec.CARPETA_RUNS / ec.nombre_caso(n_cell, nivel, dimension),
                           (n_cell, nivel, dimension, "", [])))
-    n_cell, nivel, dimension, sufijo, cambios = CASO_RIEMANN
-    casos.append((ec.CARPETA_RUNS / ec.nombre_caso(n_cell, nivel, dimension, sufijo), CASO_RIEMANN))
+    for extra in (CASO_RIEMANN, CASO_ESPACIO_TIEMPO):
+        n_cell, nivel, dimension, sufijo, _ = extra
+        casos.append((ec.CARPETA_RUNS / ec.nombre_caso(n_cell, nivel, dimension, sufijo), extra))
     for caso in deposito_energia.casos_deposito():
         carpeta = ec.CARPETA_RUNS / caso["caso"]
         if carpeta not in [c for c, _ in casos]:  # r_init = 0.01 son los casos de siempre

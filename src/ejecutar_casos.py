@@ -173,22 +173,22 @@ def construir_comando(n_cell, max_level, dimension=1, ejecutable=None, cambios=(
     En 2D, amr.n_cell lleva un valor por dirección ("64 64") en un solo argumento.
     amr.plot_int=-1 desactiva los plotfiles cada N pasos que trae el inputs,
     para que solo se escriban los de amr.plot_per (cada 0.001 de tiempo).
-    `cambios` sustituye opciones numéricas, p. ej. ["castro.riemann_solver=1"].
+    `cambios` sustituye cualquier opción, p. ej. ["castro.riemann_solver=1"] o
+    ["amr.plot_per=0.0001"]; cada clave sale una sola vez en el comando.
     """
     configuracion = CONFIGURACION[dimension]
     if ejecutable is None:
         ejecutable = configuracion["ejecutable"]
     celdas = " ".join([str(n_cell)] * dimension)
-    return [
-        str(ejecutable),
-        configuracion["inputs"],
+    opciones = [
         f"amr.n_cell={celdas}",
         f"amr.max_level={max_level}",
         f"max_step={MAX_STEP}",
         f"amr.plot_per={periodo_plotfiles(n_cell, max_level, dimension)}",
         "amr.plot_int=-1",
-        *combinar_opciones(configuracion["opciones_extra"], cambios),
+        *configuracion["opciones_extra"],
     ]
+    return [str(ejecutable), configuracion["inputs"], *combinar_opciones(opciones, cambios)]
 
 
 def periodo_plotfiles(n_cell, max_level, dimension=1):
