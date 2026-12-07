@@ -249,7 +249,9 @@ def figura_mapa_error(resultado, ruta):
     fig.colorbar(imagen, label=r"$|\rho_{\rm Castro} - \rho_{\rm exacta}|$")
     eje.set_xlabel(r"$r$ (distancia al eje)")
     eje.set_ylabel(r"$z$ (eje)")
-    eje.set_title(f"Error local de la densidad, {resultado['caso']}, t = 0.01")
+    # Título sobre toda la figura (no solo sobre el eje): así no pisa la barra de colores
+    fig.suptitle(f"Error local de la densidad, 2D RZ con {resultado['n_cell']}² celdas, "
+                 f"t = 0.01", fontsize=11)
     eje.legend(fontsize=8, loc="upper right")
     fig.tight_layout()
     fig.savefig(ruta, dpi=150)

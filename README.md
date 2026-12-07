@@ -86,7 +86,7 @@ el 3D con 6 hilos OpenMP:
 
 | Bloque | Casos | Tiempo |
 |---|---|---|
-| 1D esférico (n = 32 … 1024 y AMR) | 9 | 4 s |
+| 1D esférico (n = 32 … 1024, AMR y n1024 con un plotfile cada 0.0001) | 10 | 6 s |
 | 2D RZ (n = 16 … 256 y AMR) | 8 | 3 min |
 | 3D cartesiano (n = 16 … 128 y AMR) | 7 | 59 min (n128: 42 min) |
 | Depósito de energía y resolvedor de Riemann | 9 | 11 min |

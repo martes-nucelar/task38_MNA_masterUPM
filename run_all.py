@@ -203,6 +203,7 @@ def pasos_de_analisis():
         ("Comparación 1D con la exacta", ["src/comparar_1d.py", str(prueba)]),
         ("Convergencia 1D", ["src/convergencia_1d.py"]),
         ("Radio del choque 1D", ["src/radio_choque_1d.py"]),
+        ("Diagrama espacio-tiempo 1D", ["src/espacio_tiempo_1d.py"]),
         ("Convergencia 2D (y 1D con la misma métrica)", ["src/convergencia_2d.py"]),
         ("Radio del choque 2D", ["src/radio_choque_2d.py"]),
         ("Comparación de resolvedores de Riemann 2D", ["src/comparar_riemann_2d.py"]),
@@ -210,6 +211,7 @@ def pasos_de_analisis():
         ("Depósito de energía", ["src/deposito_energia.py"]),
         ("Convergencia 3D", ["src/convergencia_3d.py"]),
         ("Radio del choque 3D", ["src/radio_choque_3d.py"]),
+        ("Corte de la densidad 3D (n128)", ["src/corte_densidad_3d.py"]),
     ]
     return pasos
 
