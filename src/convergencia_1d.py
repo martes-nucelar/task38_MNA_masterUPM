@@ -61,6 +61,7 @@ ENERGIA_NOMINAL = 1.0
 DENSIDAD_AMBIENTE = 1.0
 GEOMETRIA = "esferica"
 VOLUMEN_DOMINIO = 4.0 / 3.0 * np.pi * 1.0**3  # esfera de radio 1 (dominio [0, 1])
+DX_ZONA_FINA = 1 / 128  # las rectas de referencia de la figura solo llegan hasta aquí
 
 # Las dos exactas: nombre corto -> cómo obtener su energía a partir del caso
 EXACTAS = ("E1", "Ereal")
@@ -239,15 +240,25 @@ def figura_convergencia(resultados, ruta):
         eje.loglog(dx, [r["L1_densidad_Ereal"] for r in serie], marcador + "-",
                    markersize=6, label=f"{etiqueta} (exacta con E real)")
 
-    # Rectas de referencia por el punto MÁS FINO de la serie A (régimen asintótico).
-    # serie_a está ordenada de fino a grueso: el más fino es el primero.
+    # Rectas de referencia solo en la zona fina (dx <= DX_ZONA_FINA), ancladas en el
+    # punto MÁS FINO de la serie A. serie_a está ordenada de fino a grueso.
     dx_fino = serie_a[0]["dx_min"]
     l1_fino = serie_a[0]["L1_densidad_Ereal"]
-    dx_ref = np.array([dx_fino, serie_a[-1]["dx_min"]])
+    dx_ref = np.array([dx_fino, DX_ZONA_FINA])
+    anclaje = f"anclada en dx = 1/{round(1 / dx_fino)}"
     eje.loglog(dx_ref, l1_fino * (dx_ref / dx_fino) ** 1.0, "k--", linewidth=1,
-               label="pendiente 1")
+               label=f"pendiente 1 ({anclaje})")
     eje.loglog(dx_ref, l1_fino * (dx_ref / dx_fino) ** 0.5, "k:", linewidth=1,
-               label="pendiente 0.5")
+               label=f"pendiente 0.5 ({anclaje})")
+
+    # Eje vertical ajustado al rango de los datos dibujados (las dos exactas)
+    errores = [r[clave] for r in serie_a + serie_b
+               for clave in ("L1_densidad_E1", "L1_densidad_Ereal")]
+    eje.set_ylim(min(errores) / 1.1, max(errores) * 1.1)
+    eje.axvline(DX_ZONA_FINA, color="gray", linewidth=0.8, alpha=0.6)
+    # Rótulo a la derecha de la línea, donde no tapa ningún punto
+    eje.text(DX_ZONA_FINA * 1.05, max(errores) * 1.08, "← zona fina\n" + r"$\Delta x \leq 1/128$",
+             ha="left", va="top", fontsize=7, color="gray")
 
     eje.set_xlabel(r"$\Delta x_{\min}$")
     eje.set_ylabel(r"$L_1(\rho)$")
@@ -328,12 +339,14 @@ def figura_error_local(resultados, ruta, casos=("1d_sph_n256_L0", "1d_sph_n1024_
     r_choque = next(res for res in resultados if res["caso"] == casos[-1])["R_exacto_Ereal"]
     eje.axvline(r_choque, color="gray", linestyle="--", linewidth=0.8, label="choque exacto")
     eje.axvspan(0.9 * r_choque, 1.1 * r_choque, color="gray", alpha=0.1)
-    eje.set_xlim(0, 0.4)
+    # Delante del choque el error es cero de máquina: se recortan r y el eje vertical
+    eje.set_xlim(0, 0.22)
+    eje.set_ylim(1e-6, 10)
     eje.set_xlabel(r"$r$")
     eje.set_ylabel(r"$|\rho_{\rm Castro} - \rho_{\rm exacta}|$")
     eje.set_title("Error local de la densidad, t = 0.01 (exacta promediada, E real)")
     eje.grid(which="both", alpha=0.3)
-    eje.legend(fontsize=8)
+    eje.legend(fontsize=8, loc="upper left")
     fig.tight_layout()
     fig.savefig(ruta, dpi=150)
     plt.close(fig)
