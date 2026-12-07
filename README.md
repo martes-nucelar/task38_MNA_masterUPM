@@ -5,9 +5,10 @@ Trabajo individual del máster en Métodos Numéricos Avanzados (UPM).
 ## Objetivo
 Validar el código hidrodinámico [Castro](https://github.com/AMReX-Astro/Castro) comparándolo con la
 solución exacta de Sedov (gas ideal con γ = 1,4) en tres geometrías:
-- 1D esférica;
-- 2D cilíndrica (RZ);
-- 3D cartesiana.
+- 1D esférica, dominio [0, 1];
+- 2D cilíndrica (RZ), dominio [0, 0,5]²;
+- 3D cartesiana, dominio [0,25, 0,75]³ (lado 0,5, explosión en el centro). Por eso n = 128 da
+  dx = 1/256, y el AMR 3D (base n = 16, dx = 1/32, más 3 niveles) llega a la misma celda fina, 1/256.
 
 Se estudian los perfiles, el radio del choque R(t), el error L1 frente a la resolución y a los
 niveles de AMR, y la conservación de la energía. Castro se usa sin modificar; todo el análisis
@@ -114,8 +115,10 @@ Si algo falla o falta, se para y termina con código 1. Con las simulaciones ya 
 - Registro de uso de Claude (prompts, errores detectados y cómo se corrigieron): `report/claude_log.md`.
 
 ## Resultados principales
+El error L1 es relativo y ponderado por volumen: ∑|q − q_exacta|·V / ∑|q_exacta|·V, sumando las celdas con s ≤ 1,25 R (s = radio esférico, R = radio exacto del choque).
+
 1. **Energía.** La energía total se conserva a precisión de máquina (cambio relativo de 1e-13 a 1e-15). La energía depositada depende de la malla (0,82–1,05), así que cada caso se compara con la exacta de su energía real.
-2. **Error L1 de la densidad en la malla más fina.** 0,094 en 1D (dx = 1/1024), 0,125 en 2D (dx = 1/512) y 0,165 en 3D (dx = 1/256). Con la misma celda, el error del 3D es igual o algo menor que el de 1D y 2D.
+2. **Error L1 de la densidad en la malla más fina.** 0,094 en 1D (dx = 1/1024), 0,125 en 2D (dx = 1/512) y 0,165 en 3D (dx = 1/256). Con la misma celda (dx = 1/256): 1D 0,199, 2D 0,180 y 3D 0,165; el 3D no tiene más error.
 3. **Orden de convergencia en mallas finas.** Unos 0,5 en densidad, porque el error se concentra en el pico del choque, y de 0,7 a 1 en velocidad.
 4. **AMR.** Iguala el error de la malla uniforme con la misma celda fina. En el 3D más fino tarda 3,5 veces menos (722 s frente a 2498 s, con 6 hilos); en 1D no se gana nada.
-5. **Anisotropía.** El choque va por delante en las direcciones de la malla respecto a la diagonal: −11 % con dx = 1/128 y −3 % con dx = 1/256, igual en 2D que en 3D. Es un efecto del esquema numérico que desaparece al refinar.
+5. **Anisotropía.** En la diagonal el choque va un 11 % por detrás que en los ejes con dx = 1/128 y un 3 % con dx = 1/256, igual en 2D que en 3D. Es un efecto del esquema numérico que desaparece al refinar.
