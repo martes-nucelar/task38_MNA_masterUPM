@@ -213,6 +213,7 @@ def pasos_de_analisis():
         ("Comparación de resolvedores de Riemann 2D", ["src/comparar_riemann_2d.py"]),
         ("Promedio radial 2D (n256)", ["src/promedio_radial.py", str(final_2d)]),
         ("Depósito de energía", ["src/deposito_energia.py"]),
+        ("Arranque de la explosión y t0 efectivo (1D)", ["src/arranque_t0_1d.py"]),
         ("Convergencia 3D", ["src/convergencia_3d.py"]),
         ("Radio del choque 3D", ["src/radio_choque_3d.py"]),
         ("Corte de la densidad 3D (n128)", ["src/corte_densidad_3d.py"]),

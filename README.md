@@ -90,6 +90,7 @@ el 3D con 6 hilos OpenMP:
 | 2D RZ (n = 16 … 256 y AMR) | 8 | 3 min |
 | 3D cartesiano (n = 16 … 128 y AMR) | 7 | 59 min (n128: 42 min) |
 | Depósito de energía y resolvedor de Riemann | 9 | 11 min |
+| Arranque (1D n1024, r_init = 0.03 y 0.06, un plotfile cada 0.0001) | 2 | 2 s |
 | **Total** | | **≈ 73 min** |
 
 **Memoria y hilos del 3D.**
@@ -108,7 +109,7 @@ Sin `--simular` no lanza Castro. Hace lo siguiente:
 4. Comprueba que existen todas las figuras que cita `report/informe.tex`.
 
 Si algo falla o falta, se para y termina con código 1. Con las simulaciones ya hechas tarda unos
-5,5 min (la mayor parte, el 3D y el depósito de energía).
+8,5 min (la mayor parte, el 3D, el depósito de energía y el arranque).
 
 ## Informe y registro de uso de Claude
 - Informe: `report/informe.tex`. Las figuras se toman de `results/`.

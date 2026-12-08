@@ -25,8 +25,8 @@ error L1 frente a resolución y niveles de AMR, conservación de la energía).
 - Los plotfiles (*_plt*), checkpoints (*_chk*), castro.log, *_diag.out y los .log de runs/ no se suben a Git.
 
 ## Cómo se ejecuta todo
-- `python run_all.py`: tests, comprueba las 35 simulaciones, regenera todo results/ y comprueba las
-  figuras que cita report/informe.tex (unos 5,5 min).
+- `python run_all.py`: tests, comprueba las 37 simulaciones, regenera todo results/ y comprueba las
+  figuras que cita report/informe.tex (unos 8,5 min).
 - `python run_all.py --simular`: antes lanza las simulaciones que falten (todas: unos 73 min). No borra nada.
 
 ## Scripts de src/
@@ -40,6 +40,7 @@ error L1 frente a resolución y niveles de AMR, conservación de la energía).
 - `radio_choque_2d.py`: R(t) en eje, ecuador y diagonal. `radio_choque_3d.py`: R(t) en conos de 6° alrededor de ejes y diagonales.
 - `comparar_riemann_2d.py`: riemann_solver 0 frente a 1 en 2D n64. `deposito_energia.py`: efecto de r_init (celda, 0,01, 0,03).
 - `espacio_tiempo_1d.py`: densidad en el plano (r, t) del 1D n1024 con R(t) exacto. `corte_densidad_3d.py`: densidad en el plano z = 0,5 del 3D n128 (media de las dos capas centrales).
+- `arranque_t0_1d.py`: R(t) y t0 efectivo en 1D n1024 con r_init = 0,03 y 0,06 frente a R_exacto(t) y R_exacto(t + t0).
 
 ## Casos simulados (t final = 0,01; serie A uniforme, serie B AMR)
 - 1D esférica, dominio [0, 1]: A n = 32…1024; B n = 32 con max_level 0–3.
@@ -49,6 +50,7 @@ error L1 frente a resolución y niveles de AMR, conservación de la energía).
 - Depósito de energía: r_init = celda y 0,03 en 1D (n256, n1024) y 2D (n64, n256).
 - Prueba inicial: runs/prueba_1d_sph (inputs.1d.sph original).
 - Espacio-tiempo: runs/1d_sph_n1024_L0_espaciotiempo (como 1d_sph_n1024_L0, con amr.plot_per=0.0001: 101 plotfiles).
+- Arranque: runs/1d_sph_n1024_L0_rinit_0p03_fino y _rinit_0p06_fino (r_init = 0,03 y 0,06, amr.plot_per=0.0001).
 
 ## Opciones numéricas comunes
 - PPM (ppm_type=1), flattening, riemann_solver=0 (en 2D y 3D se fuerzan por línea de comandos), CFL 0,5.
