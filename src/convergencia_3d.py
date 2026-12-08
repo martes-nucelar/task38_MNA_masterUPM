@@ -26,6 +26,7 @@ import matplotlib
 matplotlib.use("Agg")  # dibuja en fichero, sin abrir ventanas
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.lines import Line2D
 import yt
 
 from comparar_1d import GAMMA
@@ -44,7 +45,10 @@ GEOMETRIA = "esferica"
 FACTOR_ESFERA = 1.25
 VARIABLES = ("densidad", "presion", "velocidad")
 CELDAS_POR_BLOQUE = 100_000
-DX_ZONA_FINA = 1 / 128  # las rectas de referencia de la figura solo llegan hasta aquí
+DX_ZONA_FINA = 1 / 128  # los triángulos de pendiente de la figura van en dx <= DX_ZONA_FINA
+# Triángulos de pendiente: (pendiente, dx de la esquina izquierda), en el hueco bajo los datos
+TRIANGULOS_PENDIENTE = ((0.5, 2.2e-3), (1.0, 4.2e-3))
+FACTOR_TRIANGULO = 1.5  # anchura del triángulo: de dx a 1.5·dx
 
 
 # ---------- Funciones puras ----------
@@ -64,6 +68,17 @@ def promedio_celda_3d(funcion_de_s, x, y, z, dx, n_sub=4):
     zs = z[:, None] + dx[:, None] * c[None, :]
     s = np.sqrt(xs**2 + ys**2 + zs**2)
     return funcion_de_s(s.ravel()).reshape(s.shape).mean(axis=1)
+
+
+def vertices_triangulo_pendiente(x0, y0, factor, pendiente):
+    """Vértices (x, y) de un triángulo de pendiente para una figura log-log.
+
+    Esquina izquierda en (x0, y0); el cateto horizontal va hasta factor·x0 y el
+    vertical sube hasta y0·factor**pendiente. En escala log-log la hipotenusa
+    tiene exactamente esa pendiente.
+    """
+    x1 = x0 * factor
+    return np.array([x0, x1, x1]), np.array([y0, y0, y0 * factor**pendiente])
 
 
 # ---------- Exacta promediada (por bloques) ----------
@@ -141,43 +156,53 @@ def es_serie_b(r):
 # ---------- Figuras ----------
 
 def figura_convergencia(resultados, ruta):
-    """L1 relativo de volumen de la densidad frente a dx_min: 1D, 2D y 3D, series A y B."""
+    """L1 relativo de volumen de la densidad frente a dx_min: 1D, 2D y 3D, series A y B.
+
+    Malla uniforme (serie A): línea con círculos rellenos. AMR (serie B): solo
+    cuadrados huecos del mismo color. Dos triángulos marcan las pendientes 1 y 0.5.
+    """
     colores = {1: "tab:blue", 2: "tab:green", 3: "tab:purple"}
+    nombres = {1: "1D esférica", 2: "2D RZ", 3: "3D cartesiana"}
     fig, eje = plt.subplots(figsize=(7, 5.2))
     for dimension in (1, 2, 3):
-        for serie, filtro, estilo in (("A", es_serie_a, "o-"), ("B", es_serie_b, "s--")):
+        for filtro, estilo in ((es_serie_a, "o-"), (es_serie_b, "s")):
             datos = sorted([r for r in resultados if r["dimension"] == dimension and filtro(r)],
                            key=lambda r: r["dx_min"])
             if not datos:
                 continue
-            nombre = "uniforme" if serie == "A" else "AMR"
+            es_amr = filtro is es_serie_b
             eje.loglog([r["dx_min"] for r in datos],
                        [float(r["L1rel_vol_densidad"]) for r in datos], estilo,
-                       color=colores[dimension], markerfacecolor="none" if serie == "B" else None,
-                       label=f"{dimension}D {nombre} (serie {serie})")
-    # Rectas de referencia solo en la zona fina (dx <= DX_ZONA_FINA), ancladas en el
-    # punto más fino de todas las dimensiones (1D, dx = 1/1024)
-    mas_fino = min(resultados, key=lambda r: r["dx_min"])
-    l1_mas_fino = float(mas_fino["L1rel_vol_densidad"])
-    dx_ref = np.array([mas_fino["dx_min"], DX_ZONA_FINA])
-    for pendiente, estilo in ((1.0, "k--"), (0.5, "k:")):
-        eje.loglog(dx_ref, l1_mas_fino * (dx_ref / dx_ref[0]) ** pendiente, estilo, linewidth=1.5,
-                   label=f"pendiente {pendiente:g} (anclada en {mas_fino['dimension']}D, "
-                         f"dx = 1/{round(1 / mas_fino['dx_min'])})")
-    # Eje vertical ajustado al rango de los datos (la recta de pendiente 1 se sale por arriba)
+                       color=colores[dimension], markersize=8 if es_amr else 6,
+                       markerfacecolor="none" if es_amr else colores[dimension],
+                       # en la leyenda solo sale la serie A (una entrada por geometría)
+                       label=None if es_amr else nombres[dimension])
+
+    # Triángulos de pendiente en la zona fina, justo por encima del error más pequeño
     errores = [float(r["L1rel_vol_densidad"]) for r in resultados]
+    y_base = min(errores) * 1.04
+    for pendiente, x0 in TRIANGULOS_PENDIENTE:
+        x, y = vertices_triangulo_pendiente(x0, y_base, FACTOR_TRIANGULO, pendiente)
+        if x.max() > DX_ZONA_FINA:
+            raise ValueError("el triángulo de pendiente se sale de la zona fina")
+        eje.fill(x, y, facecolor="0.9", edgecolor="black", linewidth=0.8)
+        # Etiqueta debajo del cateto horizontal, centrada (en log, centro = media geométrica)
+        eje.text(np.sqrt(x[0] * x[1]), y_base / 1.015, f"orden {pendiente:g}",
+                 ha="center", va="top", fontsize=8)
+
     eje.set_ylim(min(errores) / 1.1, max(errores) * 1.1)
     marcas = [0.1, 0.15, 0.2, 0.25, 0.3]
     eje.set_yticks(marcas, [f"{m:g}" for m in marcas])
     eje.set_yticks([], minor=True)
-    eje.axvline(DX_ZONA_FINA, color="gray", linewidth=0.8, alpha=0.6)
-    eje.text(DX_ZONA_FINA * 0.95, max(errores) * 1.08, "zona fina\n" + r"$\Delta x \leq 1/128$",
-             ha="right", va="top", fontsize=7, color="gray")
-    eje.set_xlabel(r"$\Delta x_{\min}$")
-    eje.set_ylabel(r"$L_1$ relativo de volumen de $\rho$ ($s \leq 1.25\,R$)")
+    eje.set_xlabel(r"tamaño de la celda más fina $\Delta$")
+    eje.set_ylabel(r"error $L_1$ relativo de la densidad")
     eje.set_title("Sedov esférico, t = 0.01: 1D, 2D RZ y 3D cartesiano")
     eje.grid(which="both", alpha=0.3)
-    eje.legend(fontsize=7, loc="lower right")
+    # Leyenda: las tres geometrías y, debajo, una nota sin símbolo (entrada invisible)
+    entradas, etiquetas = eje.get_legend_handles_labels()
+    entradas.append(Line2D([], [], linestyle="none"))
+    etiquetas.append("círculos: malla uniforme; cuadrados: AMR")
+    eje.legend(entradas, etiquetas, fontsize=8, loc="upper left")
     fig.tight_layout()
     fig.savefig(ruta, dpi=150)
     plt.close(fig)

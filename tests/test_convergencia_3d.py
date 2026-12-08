@@ -38,3 +38,18 @@ def test_exacta_promediada_3d_lejos_del_choque_es_el_ambiente():
     exacta = c3.exacta_promediada_3d(celdas, 0.01, 1.0, r_max=0.3)
     assert np.allclose(exacta["densidad"], 1.0)
     assert np.allclose(exacta["velocidad"], 0.0)
+
+
+@pytest.mark.parametrize("pendiente", [0.5, 1.0])
+def test_triangulo_de_pendiente_tiene_la_pendiente_en_log_log(pendiente):
+    x, y = c3.vertices_triangulo_pendiente(2e-3, 0.1, 1.5, pendiente)
+    # cateto horizontal (mismo y), cateto vertical (mismo x)
+    assert y[0] == y[1] and x[1] == x[2]
+    assert x[1] == pytest.approx(3e-3)
+    # hipotenusa: pendiente en log-log
+    assert np.log(y[2] / y[0]) / np.log(x[2] / x[0]) == pytest.approx(pendiente)
+
+
+def test_triangulos_de_la_figura_en_la_zona_fina():
+    for _, x0 in c3.TRIANGULOS_PENDIENTE:
+        assert x0 * c3.FACTOR_TRIANGULO <= c3.DX_ZONA_FINA
