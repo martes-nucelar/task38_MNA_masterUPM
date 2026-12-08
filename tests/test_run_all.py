@@ -60,8 +60,16 @@ def test_figuras_que_faltan(tmp_path):
 def test_casos_necesarios_incluye_el_caso_espacio_tiempo():
     casos = run_all.casos_necesarios()
     nombres = [carpeta.name for carpeta, _ in casos]
-    assert len(nombres) == 35
-    assert len(set(nombres)) == 35  # sin repetidos
+    assert len(nombres) == 37
+    assert len(set(nombres)) == 37  # sin repetidos
     assert "1d_sph_n1024_L0_espaciotiempo" in nombres
     como = dict((c.name, como) for c, como in casos)["1d_sph_n1024_L0_espaciotiempo"]
     assert como == (1024, 0, 1, "espaciotiempo", ["amr.plot_per=0.0001"])
+
+
+def test_casos_necesarios_incluye_los_casos_de_arranque():
+    casos = dict((c.name, como) for c, como in run_all.casos_necesarios())
+    assert casos["1d_sph_n1024_L0_rinit_0p03_fino"] == (
+        1024, 0, 1, "rinit_0p03_fino", ["problem.r_init=0.03", "amr.plot_per=0.0001"])
+    assert casos["1d_sph_n1024_L0_rinit_0p06_fino"][4] == [
+        "problem.r_init=0.06", "amr.plot_per=0.0001"]

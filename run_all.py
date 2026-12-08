@@ -86,6 +86,7 @@ def figuras_que_faltan(ruta_tex):
 def casos_necesarios():
     """Lista de (carpeta del caso, cómo lanzarlo) de todas las simulaciones del trabajo."""
     sys.path.insert(0, str(CARPETA_SRC))
+    import arranque_t0_1d
     import deposito_energia
     import ejecutar_casos as ec
 
@@ -102,6 +103,9 @@ def casos_necesarios():
         if carpeta not in [c for c, _ in casos]:  # r_init = 0.01 son los casos de siempre
             casos.append((carpeta, (caso["n_cell"], 0, caso["dimension"], caso["sufijo"],
                                     caso["cambios"])))
+    for caso in arranque_t0_1d.casos_arranque():
+        casos.append((ec.CARPETA_RUNS / caso["caso"],
+                      (caso["n_cell"], 0, 1, caso["sufijo"], caso["cambios"])))
     casos.append((ec.CARPETA_RUNS / CASO_PRUEBA, None))
     return casos
 
