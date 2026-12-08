@@ -22,7 +22,6 @@ Qué se mide en cada plotfile:
     (b) con R_corr menos el adelanto del esquema (~1.3 celdas), medido en el
         caso 1d_sph_n1024_L0_rinit_celda, que tiene t0 ≈ 0: allí todo el
         adelanto es numérico.
-  - Como comprobación, el sesgo del localizador también con la exacta en t + t0.
 Al principio el choque aún no se ha formado (solo hay una esfera caliente con
 rho ≈ 1): solo se usan los plotfiles con densidad máxima >= DENSIDAD_MIN_CHOQUE.
 
@@ -126,7 +125,6 @@ def analizar(caso, t_ref, adelanto_ref):
         r_castro = radio_choque_1d.radio_choque_umbral(perfiles["radio"], perfiles["densidad"],
                                                        densidad_ambiente)
         sesgo_t = sesgo_localizador(perfiles, t, energia, densidad_ambiente)
-        sesgo_t_t0 = sesgo_localizador(perfiles, t + t0, energia, densidad_ambiente)
         r_corr = r_castro - sesgo_t
         # Fuera del rango del caso de referencia, np.interp usa su primer o último valor
         adelanto = float(np.interp(t, t_ref, adelanto_ref))
@@ -135,15 +133,13 @@ def analizar(caso, t_ref, adelanto_ref):
             "t0_predicho": t0, "dx": dx, "t": t,
             "densidad_max": float(perfiles["densidad"].max()),
             "R_castro": r_castro, "sesgo_localizador": sesgo_t,
-            "sesgo_localizador_t_mas_t0": sesgo_t_t0, "R_corregido": r_corr,
+            "R_corregido": r_corr,
             "adelanto_esquema": adelanto,
             "R_exacto_t": float(radio_choque(t, energia, densidad_ambiente, GAMMA, GEOMETRIA)),
             "R_exacto_t_mas_t0": float(radio_choque(t + t0, energia, densidad_ambiente, GAMMA,
                                                     GEOMETRIA)),
             "t0_efectivo_a": float(t0_efectivo(r_corr, t, energia, densidad_ambiente)),
             "t0_efectivo_b": float(t0_efectivo(r_corr - adelanto, t, energia, densidad_ambiente)),
-            "t0_efectivo_b_sesgo_t_mas_t0": float(t0_efectivo(
-                r_castro - sesgo_t_t0 - adelanto, t, energia, densidad_ambiente)),
         })
     return filas, sin_choque
 
@@ -232,14 +228,13 @@ def main():
         print(f"  {len(sin_choque)} plotfiles sin choque formado (t <= {max(sin_choque):g}); "
               f"se usan {len(filas)}, desde t = {f0['t']:g}")
         print(f"  {'t':>7s} {'ρ_max':>6s} {'R_corr':>8s} {'R_ex(t)':>8s} {'R_ex(t+t0)':>10s} "
-              f"{'t0_ef(a)/t0':>11s} {'t0_ef(b)/t0':>11s} {'(b) sesgo t+t0':>14s}")
+              f"{'t0_ef(a)/t0':>11s} {'t0_ef(b)/t0':>11s}")
         for f in filas:
             if round(f["t"] / PLOT_PER_FINO) in (1, 2, 3, 5, 7, 10, 20, 30, 50, 70, 100):
                 t0 = f["t0_predicho"]
                 print(f"  {f['t']:7.4f} {f['densidad_max']:6.2f} {f['R_corregido']:8.5f} "
                       f"{f['R_exacto_t']:8.5f} {f['R_exacto_t_mas_t0']:10.5f} "
-                      f"{f['t0_efectivo_a'] / t0:11.3f} {f['t0_efectivo_b'] / t0:11.3f} "
-                      f"{f['t0_efectivo_b_sesgo_t_mas_t0'] / t0:14.3f}")
+                      f"{f['t0_efectivo_a'] / t0:11.3f} {f['t0_efectivo_b'] / t0:11.3f}")
 
     r_nuevo, r_antiguo = comprobar_con_caso_antiguo(filas_por_caso[casos[0]["caso"]])
     print(f"\nComprobación r_init = 0.03 en t = 0.01: R nuevo = {r_nuevo:.6f}, "

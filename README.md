@@ -109,7 +109,7 @@ Sin `--simular` no lanza Castro. Hace lo siguiente:
 4. Comprueba que existen todas las figuras que cita `report/informe.tex`.
 
 Si algo falla o falta, se para y termina con código 1. Con las simulaciones ya hechas tarda unos
-8,5 min (la mayor parte, el 3D, el depósito de energía y el arranque).
+7 min (la mayor parte, el 3D, el depósito de energía y el arranque).
 
 ## Informe y registro de uso de Claude
 - Informe: `report/informe.tex`. Las figuras se toman de `results/`.

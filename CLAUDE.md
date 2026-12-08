@@ -26,7 +26,7 @@ error L1 frente a resolución y niveles de AMR, conservación de la energía).
 
 ## Cómo se ejecuta todo
 - `python run_all.py`: tests, comprueba las 37 simulaciones, regenera todo results/ y comprueba las
-  figuras que cita report/informe.tex (unos 8,5 min).
+  figuras que cita report/informe.tex (unos 7 min).
 - `python run_all.py --simular`: antes lanza las simulaciones que falten (todas: unos 73 min). No borra nada.
 
 ## Scripts de src/
