@@ -58,7 +58,7 @@ error L1 frente a resolución y niveles de AMR, conservación de la energía).
 - E = 1, ρ0 = 1, p_ambient = 1e-5, r_init = 0,01.
 
 ## Resultados principales
-- Energía conservada a precisión de máquina; la energía depositada depende de la malla (0,82–1,05), así que se compara con la exacta de la energía real.
+- Energía conservada a precisión de máquina, salvo en el 3D n16 sin AMR (el choque llega al borde del dominio, sale un poco de gas y se pierde un 3e-5 de la energía); la energía depositada depende de la malla (0,82–1,05), así que se compara con la exacta de la energía real.
 - L1 de la densidad en la malla más fina: 0,094 en 1D (dx = 1/1024), 0,125 en 2D (1/512) y 0,165 en 3D (1/256). Con la misma celda, el 3D no tiene más error.
 - Orden de convergencia en mallas finas (1D, 256 a 1024 celdas, tabla del informe): ≈ 0,5 en densidad (0,45–0,61), ≈ 0,8 en presión (0,72–0,80) y ≈ 1 en velocidad (0,86–0,97). En 2D y 3D la densidad también baja con orden ≈ 0,5.
 - AMR: el mismo error que la malla uniforme; en el 3D más fino tarda 3,5 veces menos (722 s frente a 2498 s).
