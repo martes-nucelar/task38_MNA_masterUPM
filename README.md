@@ -21,7 +21,7 @@ está hecho en Python.
 | `tests/` | Tests (pytest) |
 | `results/` | Figuras (PNG) y tablas (CSV) |
 | `runs/` | Una carpeta por simulación. En Git solo están `comando.txt`, el `inputs` y `tiempo_ejecucion.txt`; los plotfiles y checkpoints (unos 3,2 GB) no se suben |
-| `report/` | Informe (`informe.tex`), registro de uso de Claude (`claude_log.md`) y notas de los parámetros |
+| `report/` | Informe (`informe.tex` y el PDF compilado, `informe.pdf`), registro de uso de Claude (`claude_log.md`) y notas de los parámetros |
 | `run_all.py` | Regenera todos los resultados con un solo comando |
 
 ## Requisitos
@@ -86,12 +86,16 @@ el 3D con 6 hilos OpenMP:
 
 | Bloque | Casos | Tiempo |
 |---|---|---|
-| 1D esférico (n = 32 … 1024, AMR y n1024 con un plotfile cada 0.0001) | 10 | 6 s |
+| 1D esférico (n = 32 … 1024 y AMR) | 9 | 3 s |
 | 2D RZ (n = 16 … 256 y AMR) | 8 | 3 min |
 | 3D cartesiano (n = 16 … 128 y AMR) | 7 | 59 min (n128: 42 min) |
 | Depósito de energía y resolvedor de Riemann | 9 | 11 min |
-| Arranque (1D n1024, r_init = 0.03 y 0.06, un plotfile cada 0.0001) | 2 | 2 s |
-| **Total** | | **≈ 73 min** |
+| Extra: espacio-tiempo (1D n1024, un plotfile cada 0.0001), arranque y t0 (1D n1024, r_init = 0.03 y 0.06, un plotfile cada 0.0001) y prueba inicial (`prueba_1d_sph`) | 4 | 5 s |
+| **Total** | **37** | **≈ 73 min** |
+
+Los tiempos son la suma de los `tiempo_ejecucion.txt` de cada carpeta de `runs/`. La prueba inicial
+no tiene ese fichero (se lanzó a mano, antes de `ejecutar_casos.py`); su tiempo, 0,25 s, es el de
+CPU que anota Castro en `sedov_1d_sph_plt00130/job_info`.
 
 **Memoria y hilos del 3D.**
 - `ejecutar_casos.py` fija `OMP_NUM_THREADS=6`. En este procesador son más hilos que núcleos físicos (4), así que el reparto de trabajo entre hilos no es ideal, y los tiempos del 3D dependen de la máquina.
@@ -108,18 +112,18 @@ Sin `--simular` no lanza Castro. Hace lo siguiente:
 3. Ejecuta los scripts de análisis en orden.
 4. Comprueba que existen todas las figuras que cita `report/informe.tex`.
 
-Si algo falla o falta, se para y termina con código 1. Con las simulaciones ya hechas tarda unos
-7 min (la mayor parte, el 3D, el depósito de energía y el arranque).
+Si algo falla o falta, se para y termina con código 1. Con las simulaciones ya hechas, la última ejecución tardó
+6,8 min (la mayor parte, el 3D, el depósito de energía y el arranque).
 
 ## Informe y registro de uso de Claude
-- Informe: `report/informe.tex`. Las figuras se toman de `results/`.
+- Informe: `report/informe.tex`, y compilado en `report/informe.pdf`. Las figuras se toman de `results/`.
 - Registro de uso de Claude (prompts, errores detectados y cómo se corrigieron): `report/claude_log.md`.
 
 ## Resultados principales
 El error L1 es relativo y ponderado por volumen: ∑|q − q_exacta|·V / ∑|q_exacta|·V, sumando las celdas con s ≤ 1,25 R (s = radio esférico, R = radio exacto del choque).
 
-1. **Energía.** La energía total se conserva a precisión de máquina (cambio relativo de 1e-13 a 1e-15). La energía depositada depende de la malla (0,82–1,05), así que cada caso se compara con la exacta de su energía real.
+1. **Energía.** La energía total se conserva a precisión de máquina (cambio relativo de 1e-13 a 1e-15). La única excepción es el 3D más grueso (n = 16, sin AMR): el choque está tan repartido que su parte delantera llega al borde del dominio, sale un poco de gas y se pierde un 3e-5 de la energía. La energía depositada depende de la malla (0,82–1,05), así que cada caso se compara con la exacta de su energía real.
 2. **Error L1 de la densidad en la malla más fina.** 0,094 en 1D (dx = 1/1024), 0,125 en 2D (dx = 1/512) y 0,165 en 3D (dx = 1/256). Con la misma celda (dx = 1/256): 1D 0,199, 2D 0,180 y 3D 0,165; el 3D no tiene más error.
-3. **Orden de convergencia en mallas finas.** Unos 0,5 en densidad, porque el error se concentra en el pico del choque, y de 0,7 a 1 en velocidad.
+3. **Orden de convergencia en mallas finas.** En 1D, de 256 a 1024 celdas (tabla de convergencia del informe): ≈ 0,5 en densidad (0,45–0,61), porque el error se concentra en el pico del choque; ≈ 0,8 en presión (0,72–0,80) y ≈ 1 en velocidad (0,86–0,97). En 2D y 3D la densidad también baja con orden ≈ 0,5.
 4. **AMR.** Iguala el error de la malla uniforme con la misma celda fina. En el 3D más fino tarda 3,5 veces menos (722 s frente a 2498 s, con 6 hilos); en 1D no se gana nada.
-5. **Anisotropía.** En la diagonal el choque va un 11 % por detrás que en los ejes con dx = 1/128 y un 3 % con dx = 1/256, igual en 2D que en 3D. Es un efecto del esquema numérico que desaparece al refinar.
+5. **Anisotropía.** En la diagonal el choque va por detrás que en los ejes: un 11 % del radio con dx = 1/128 y un 3 % con dx = 1/256, igual en 2D que en 3D. Es un efecto del esquema numérico que se reduce al refinar.
