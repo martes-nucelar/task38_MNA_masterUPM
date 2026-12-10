@@ -60,9 +60,9 @@ error L1 frente a resolución y niveles de AMR, conservación de la energía).
 ## Resultados principales
 - Energía conservada a precisión de máquina; la energía depositada depende de la malla (0,82–1,05), así que se compara con la exacta de la energía real.
 - L1 de la densidad en la malla más fina: 0,094 en 1D (dx = 1/1024), 0,125 en 2D (1/512) y 0,165 en 3D (1/256). Con la misma celda, el 3D no tiene más error.
-- Orden de convergencia en mallas finas: ≈ 0,5 en densidad y 0,7–1 en velocidad.
+- Orden de convergencia en mallas finas (1D, 256 a 1024 celdas, tabla del informe): ≈ 0,5 en densidad (0,45–0,61), ≈ 0,8 en presión (0,72–0,80) y ≈ 1 en velocidad (0,86–0,97). En 2D y 3D la densidad también baja con orden ≈ 0,5.
 - AMR: el mismo error que la malla uniforme; en el 3D más fino tarda 3,5 veces menos (722 s frente a 2498 s).
-- Anisotropía (diagonal − eje): −11 % con dx = 1/128 y −3 % con dx = 1/256, igual en 2D y en 3D (efecto del esquema, que desaparece al refinar).
+- Anisotropía: en la diagonal el choque va por detrás que en los ejes, un 11 % del radio con dx = 1/128 y un 3 % con dx = 1/256, igual en 2D y en 3D (efecto del esquema, que se reduce al refinar).
 
 ## Cómo trabajar conmigo
 - Soy principiante en CFD y sé algo de Python: explica en castellano, con frases sencillas, qué hace cada parte del código.
